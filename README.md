@@ -1,5 +1,7 @@
 <h1><img src="src/client/static/icon.svg" width="34" alt=""> Wikeep</h1>
 
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://github.com/uniqueopensource/wikeep#running-it)
+
 **A team wiki that runs as one small program.** Write together live, search in any language, and let AI suggest edits that you approve.
 
 ```
@@ -79,7 +81,13 @@ wikeep
 
 The first start prints a link with a setup code, so only you can claim the wiki.
 
-**With Docker**
+**With Docker**, from any folder:
+
+```
+docker run -p 4600:4600 -v wikeep:/data $(docker build -q https://github.com/uniqueopensource/wikeep.git)
+```
+
+The first run builds the image, then prints the setup link. The pages stay in the `wikeep` volume. To keep it running in the background, use Compose from a clone of this repository:
 
 ```
 docker compose up -d
