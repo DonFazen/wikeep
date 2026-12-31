@@ -267,8 +267,10 @@ export async function importZip(db: Db, pages: Pages, files: Files, actor: Actor
         if (typeof icon === 'string') doc.icon = icon.length <= 16 ? icon : '';
         // Tags are on one line, or below it with a dash in front of each, which is how Obsidian writes them.
         const listed = /^tags:[ \t]*\n((?:[ \t]*-(?:[ \t].*)?(?:\n|$))+)/m.exec(front[1]!)?.[1];
-        const tags = listed ? listed.split('\n').map((l) => l.replace(/^[ \t]*-/, '').trim()) : value('tags');
-        doc.tags = (Array.isArray(tags) ? tags : typeof tags === 'string' ? tags.replace(/^\[|\]$/g, '').split(/[,\s]+/) : []).map((t: unknown) => String(t).replace(/^['"#]+|['"]+$/g, '').slice(0, 40)).filter(Boolean).slice(0, 30);
+        const tags = listed ? listed.split('\n').map((l) => l.replace(/^[ \t]*-/, '')) : value('tags');
+        // In brackets only a comma ends a tag, so that one can have a space in it.
+        const inline = typeof tags === 'string' ? /^\[(.*)\]$/.exec(tags)?.[1]?.split(',') ?? tags.split(/[,\s]+/) : [];
+        doc.tags = (Array.isArray(tags) ? tags : inline).map((t: unknown) => String(t).trim().replace(/^['"#]+|['"]+$/g, '').slice(0, 40)).filter(Boolean).slice(0, 30);
       }
       const h1 = /^\s*# +(.+?)\s*#*\n+/.exec(`${text}\n`);
       if (h1 && (h1[1]!.trim().toLowerCase() === doc.title.toLowerCase())) text = text.slice(Math.min(h1[0].length, text.length));

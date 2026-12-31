@@ -14,13 +14,14 @@ const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
 const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
 
 /** Replaces fenced and inline code with spaces, so links inside code are not treated as links. */
-function withoutCode(md: string): string {
+export function withoutCode(md: string): string {
   return md
     .replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))/gm, (m) => m.replace(/[^\n]/g, ' '))
     .replace(/(`+)(?!`)[^\n]*?[^`]\1(?!`)/g, (m) => ' '.repeat(m.length));
 }
 
-export interface PageLink { id?: string; title?: string }
+/** `whole` is set when there is a # in a [[link]]: "C# guide" can be the title of a page, or the page "C" and a heading in it. */
+export interface PageLink { id?: string; title?: string; whole?: string }
 /** Finds links to other pages: [text](/p/id) and [[Page title]]. */
 export function pageLinks(md: string): PageLink[] {
   const text = withoutCode(md);
@@ -29,8 +30,9 @@ export function pageLinks(md: string): PageLink[] {
   const add = (key: string, link: PageLink) => { if (!seen.has(key)) { seen.add(key); out.push(link); } };
   for (const m of text.matchAll(/\]\(<?\/p\/([a-z0-9]+)/g)) add(m[1]!, { id: m[1]! });
   for (const m of text.matchAll(/\[\[([^\[\]|\n]{1,200})(?:\|[^\[\]\n]{1,200})?\]\]/g)) {
-    const title = m[1]!.split('#')[0]!.trim();
-    if (title) add(`[[${title.toLowerCase()}`, { title });
+    const whole = m[1]!.trim();
+    const title = whole.split('#')[0]!.trim();
+    if (whole) add(`[[${whole.toLowerCase()}`, whole.includes('#') ? { title, whole } : { title });
   }
   return out;
 }
@@ -66,7 +68,15 @@ export function setTask(md: string, n: number, on: boolean, text?: string): stri
 export interface Hit { text: string; marks: [number, number][] }
 /** A short piece of `body` around the first match, with the matching ranges. */
 export function snippet(body: string, words: string[], size = 170): Hit {
-  const flat = body.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#>*`_~|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Markdown signs are dropped only where they mark up a word (_emphasis_, **bold**,
+  // a heading's #). Inside a word they are part of it: MAX_SIZE, a*b, a#b and a|b
+  // must stay as written, or the search word is never found in the flattened text.
+  const flat = body.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/^[ \t]*>[ \t]?/gm, '')
+    .replace(/(?<![\p{L}\p{M}\p{N}_])_+|(?<!_)_+(?![\p{L}\p{M}\p{N}_])/gu, '')
+    .replace(/(?<![\p{L}\p{M}\p{N}])[*`~]+|[*`~]+(?![\p{L}\p{M}\p{N}])/gu, '')
+    .replace(/(?<![\p{L}\p{N}])[#>|]+(?![\p{L}\p{N}])/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
   const low = flat.toLowerCase();
   const first = Math.min(...words.map((w) => { const i = low.indexOf(w.toLowerCase()); return i < 0 ? Infinity : i; }));
   let start = first === Infinity ? 0 : Math.max(0, first - 50);
@@ -113,3 +123,12 @@ function withoutTags(s: string) {
 export const headingId = (text: string) => withoutTags(text.toLowerCase()).normalize('NFC')
   // Marks such as the vowel signs of Hindi and Thai are part of the word. The invisible ones (FE00 to FE0F) only choose the look of an emoji.
   .replace(/[^\p{L}\p{N}\p{Mn}\p{Mc}\s-]|[\uFE00-\uFE0F]/gu, '').trim().replace(/\s+/g, '-');
+
+/** The address of a heading on a page that may already use it: the second Step is step-1, and a later Step 1 cannot take that address again. */
+export function uniqueHeadingId(text: string, used: Set<string>): string {
+  const base = headingId(text) || 'section';
+  let id = base;
+  for (let n = 1; used.has(id); n++) id = base + '-' + n;
+  used.add(id);
+  return id;
+};

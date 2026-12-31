@@ -55,12 +55,37 @@ try {
     assert.equal(await olga.locator('.prose table tbody tr').count(), 4);
     await shot(olga, 'page');
   });
-  await step('writes a page, and it saves by itself', async () => {
+  await step('formats selected text with the keyboard and the mouse', async () => {
     await olga.getByRole('button', { name: 'Add a page to Team' }).click({ force: true });
     await olga.getByLabel('Page title').fill('Release checklist');
     await olga.getByLabel('Page title').press('Enter');
-    await olga.locator('.cm-content').waitFor();
-    await olga.locator('.cm-content').click();
+    const editor = olga.locator('.cm-content');
+    await editor.click();
+    const tabMode = process.platform === 'darwin' ? 'Shift+Alt+m' : 'Control+m'; // Let Tab move focus instead of indenting in CodeMirror.
+    await olga.keyboard.press(tabMode);
+    const toolbar = olga.getByRole('toolbar', { name: 'Text style' });
+    const tools = [['Bold', '**word**'], ['Italic', '*word*'], ['Strikethrough', '~~word~~'], ['Code', '`word`'], ['Link', '[word](https://)']];
+    for (const action of ['Enter', 'Space', 'click']) {
+      for (const [i, [name, expected]] of tools.entries()) {
+        await olga.keyboard.insertText('word');
+        await olga.keyboard.press('ControlOrMeta+a');
+        const button = toolbar.getByRole('button', { name });
+        await button.waitFor();
+        if (action === 'click') await button.click();
+        else {
+          for (let n = 0; n <= i; n++) await olga.keyboard.press('Tab');
+          assert.ok(await button.evaluate((el) => el === document.activeElement), name);
+          await olga.keyboard.press(action);
+        }
+        await wait(async () => await editor.textContent() === expected, `${name} via ${action}`);
+        assert.equal(await olga.evaluate(() => getSelection().toString()), name === 'Link' ? 'https://' : 'word');
+        await olga.keyboard.press('ControlOrMeta+a');
+        await olga.keyboard.press('Backspace');
+      }
+    }
+    await olga.keyboard.press(tabMode);
+  });
+  await step('writes a page, and it saves by itself', async () => {
     await olga.keyboard.type('Read this **before** every release.\n\n');
     await olga.keyboard.type('/task');
     await olga.locator('.cm-tooltip-autocomplete').waitFor();
@@ -135,7 +160,7 @@ try {
     await olga.locator('.stamp').waitFor();
     await shot(olga, 'stamped');
   });
-  await step('adds tags to a page', async () => {
+  await step('adds two tags to a page and keeps both after a reload', async () => {
     await olga.getByRole('button', { name: 'Add tag' }).click();
     await olga.getByLabel('New tag').fill('release');
     await olga.getByLabel('New tag').press('Enter');
@@ -145,11 +170,22 @@ try {
     await olga.getByLabel('New tag').press('Enter');
     await olga.locator('.tags .tag', { hasText: '#ops' }).waitFor();
     assert.equal(await olga.locator('.tags .tag', { hasText: '#release' }).count(), 1);
+    await olga.reload();
+    await olga.locator('.tags').waitFor();
+    assert.deepEqual((await olga.locator('.tags .tag').allTextContents()).sort(), ['#ops', '#release']);
   });
   await step('comments on selected words', async () => {
     await mia.getByRole('button', { name: 'Done' }).click();
-    await mia.locator('.prose p').first().dblclick();
-    await mia.locator('.bubble.one').click();
+    for (const action of ['Enter', 'Space', 'click']) {
+      await mia.locator('.selectable .prose').getByText('before', { exact: true }).dblclick();
+      const comment = mia.locator('.bubble.one');
+      await comment.waitFor();
+      if (action === 'click') await comment.click();
+      else await comment.press(action);
+      await comment.waitFor({ state: 'hidden' });
+      assert.equal(await mia.locator('.say blockquote').textContent(), 'before');
+      if (action !== 'click') await mia.getByRole('button', { name: 'Remove quote' }).click();
+    }
     await mia.getByRole('textbox', { name: 'Comment' }).fill('Is this right, @Olga Moreau?');
     await mia.getByRole('button', { name: 'Comment', exact: true }).click();
     await mia.locator('.thread').waitFor();
@@ -411,6 +447,67 @@ try {
     await olga.locator('.plugin-block td', { hasText: '450' }).waitFor();
     if (shots) { await olga.setViewportSize({ width: 1380, height: 1900 }); await shot(olga, 'plugins'); await olga.setViewportSize({ width: 1380, height: 860 }); }
   });
+  await step('marks people and tags on a board, and leaves email addresses alone', async () => {
+    const marked = await olga.evaluate(async () => {
+      const el = document.createElement('div');
+      const cards = ['Ask @Mia Tanaka, @mia tanaka and @Mia Tanakas', 'Mail mia@example.com, or @Mia Nobody', 'Learn C# for #launch_2 at 10#30', '(@Olga) #\u0909\u0924\u094d\u0924\u0930 @ #'];
+      (await import('/plugins/board/client.js')).default({ block: (_name, plugin) => plugin.draw(el, `# To do\n- ${cards.join('\n- ')}`) });
+      for (let i = 0; i < 50 && !el.innerHTML.includes('@Mia Tanaka<'); i++) await new Promise((r) => setTimeout(r, 100));
+      const got = [...el.querySelectorAll('.card')];
+      return { marks: got.map((c) => [...c.querySelectorAll('small')].map((s) => s.textContent)), same: got.every((c, i) => c.textContent === cards[i]) };
+    });
+    assert.deepEqual(marked.marks, [['@Mia Tanaka', '@mia tanaka', '@Mia'], ['@Mia'], ['#launch_2'], ['@Olga', '#\u0909\u0924\u094d\u0924\u0930']]);
+    assert.ok(marked.same, 'the text of a card stays as it was');
+  });
+  await step('keeps times in chart labels and colons in the title', async () => {
+    const label = await olga.evaluate(async () => {
+      const el = document.createElement('div');
+      (await import('/plugins/chart/client.js')).default({ block: (_name, plugin) => {
+        plugin.draw(el, 'title: Lunch: a survey\n10:30: 5\nJan: 5\nFeb: 5, 7');
+      } });
+      return el.querySelector('svg').getAttribute('aria-label');
+    });
+    assert.equal(label, 'Lunch: a survey: 10:30 5; Jan 5; Feb 5, 7');
+  });
+  await step('sorts CSV prices using the number convention in each column', async () => {
+    const prices = ['Item;Comma decimal;Dot decimal;Ambiguous column;Mixed column', 'Ambiguous;1,234;1,234;1,234;1,234',
+      'Large;1.234,56;1,234.56;2,345;1.234,56', 'Whole;100;100;100;100', 'Fraction;99,50;99.50;99;99,50',
+      'Text;quote 10;quote 10;quote 10;quote 10', 'Credit;-5;-5;-5;1,234.56', 'Blank;;;;', 'Text again;quote 2;quote 2;quote 2;quote 2'];
+    const { sorted, aligned } = await olga.evaluate(async (text) => {
+      const el = document.createElement('div');
+      (await import('/plugins/csv/client.js')).default({ block: (_name, plugin) => plugin.draw(el, text) });
+      const items = () => [...el.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
+      const aligned = [...el.querySelectorAll('tbody td:last-child.right')].map((td) => td.textContent);
+      const sorted = [...el.querySelectorAll('th button')].slice(1).map((button) => {
+        button.click();
+        const ascending = items();
+        button.click();
+        return [ascending, items()];
+      });
+      return { sorted, aligned };
+    }, prices.join('\n'));
+    const comma = ['Blank', 'Credit', 'Ambiguous', 'Fraction', 'Whole', 'Large', 'Text again', 'Text'];
+    const dot = ['Blank', 'Credit', 'Fraction', 'Whole', 'Ambiguous', 'Large', 'Text again', 'Text'];
+    assert.deepEqual(sorted.slice(0, 3), [comma, dot, dot].map((order) => [order, [...order].reverse()]));
+    assert.deepEqual(sorted[3], [
+      ['Blank', 'Fraction', 'Whole', 'Ambiguous', 'Large', 'Credit', 'Text again', 'Text'],
+      ['Text', 'Text again', 'Large', 'Credit', 'Ambiguous', 'Whole', 'Fraction', 'Blank'],
+    ]);
+    assert.deepEqual(aligned, ['1,234', '1.234,56', '100', '99,50', '1,234.56']);
+  });
+  await step('asks about ambiguous thousands in charts and keeps separate values', async () => {
+    const labels = await olga.evaluate(async () => {
+      let draw;
+      (await import('/plugins/chart/client.js')).default({ block: (_name, plugin) => { draw = plugin.draw; } });
+      return ['12, 9', '12,9', '1, 200', '1 200', '1,200', '1,200,000'].map((value) => {
+        const el = document.createElement('div');
+        try { draw(el, `Sales: ${value}`); } catch (e) { return e.message; }
+        return el.querySelector('svg').getAttribute('aria-label');
+      });
+    });
+    assert.deepEqual(labels.slice(0, 4), ['Chart: Sales 12, 9', 'Chart: Sales 12, 9', 'Chart: Sales 1, 200', 'Chart: Sales 1200']);
+    for (const hint of labels.slice(4)) assert.match(hint, /"1200" for one number or "1, 200" for two/);
+  });
   await step('reads the numbers in a chart, also with words around them', async () => {
     const values = { '12 people': '12', '3 Employees': '3', '40 €': '40', '-$5': '-5', '1 200 km2': '1200', '3 e2e tests': '3', '1e3': '1000', '-5': '-5', '2.5': '2.5', '12, 9 people': '12, 9' };
     const wrong = ['none', '12 (3 new)', '5-7 people', '10:30', '1.2.3'];
@@ -566,7 +663,8 @@ try {
     await pick('Copy link');
     const field = http.getByRole('dialog', { name: 'Press Ctrl C to copy' }).getByRole('textbox', { name: 'Text to copy' });
     assert.equal(await field.inputValue(), `${base}/p/${id}`);
-    assert.equal(await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)), `${base}/p/${id}`);
+    // The box selects its text a moment after it appears.
+    await wait(async () => (await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd))) === `${base}/p/${id}`, 'the link to be selected');
     await shot(http, 'copy-by-hand');
     await http.context().close();
   });
@@ -650,7 +748,16 @@ try {
     await mia.getByRole('button', { name: 'Add a reaction' }).first().click();
     await mia.getByRole('button', { name: '🎉' }).click();
     await mia.locator('.reactions button.mine', { hasText: '🎉 1' }).waitFor();
+    await mia.getByRole('button', { name: 'Add a reaction' }).first().click();
+    await mia.getByRole('button', { name: 'Another emoji' }).click();
+    await mia.getByRole('textbox', { name: 'Another emoji' }).fill('🚀');
+    await mia.getByRole('textbox', { name: 'Another emoji' }).press('Enter');
+    await mia.locator('.reactions button.mine', { hasText: '🚀 1' }).waitFor();
     await shot(mia, 'reaction');
+    await olga.goto(`${base}${url}`);
+    await olga.getByRole('button', { name: /Comments/ }).first().click();
+    await olga.locator('.reactions button', { hasText: '🚀 1' }).click();
+    await olga.locator('.reactions button.mine', { hasText: '🚀 2' }).waitFor();
     await mia.goto(`${base}/`);
     const who = await olga.evaluate(() => fetch('/api/me').then((r) => r.json()).then((m) => m.user.id));
     await olga.goto(`${base}/person/${who}`);
@@ -788,6 +895,44 @@ try {
     await olga.getByRole('heading', { name: 'Forgotten' }).waitFor();
     await shot(olga, 'insights');
   });
+  await step('has twelve looks', async () => {
+    await olga.goto(`${base}/settings`);
+    await olga.locator('.look').first().waitFor();
+    assert.equal(await olga.locator('.look').count(), 12);
+    await shot(olga, 'looks');
+    const seen = new Set();
+    for (const look of ['white', 'sand', 'rose', 'ocean', 'mint', 'black', 'night', 'dim', 'plum', 'forest']) {
+      await olga.locator('.look', { has: olga.locator(`xpath=self::*[@data-look="${look}"]`) }).click();
+      assert.equal(await olga.evaluate(() => document.documentElement.dataset.look), look);
+      await olga.goto(base);
+      await olga.locator('.side').waitFor();
+      seen.add(await olga.evaluate(() => `${getComputedStyle(document.body).backgroundColor} ${getComputedStyle(document.querySelector('.side')).backgroundColor}`));
+      await shot(olga, `look-${look}`);
+      await olga.goto(`${base}/settings`);
+    }
+    assert.equal(seen.size, 10, 'every look has its own colors');
+    await olga.getByLabel('Light or dark, same as this device').check();
+    assert.equal(await olga.evaluate(() => document.documentElement.dataset.look), undefined);
+    await olga.goto(`${base}/settings/people`);
+    await olga.getByRole('heading', { name: 'Who can reach the wiki' }).waitFor();
+    await olga.getByLabel(/^Public: the internet/).click();
+    await olga.getByText('winget install').waitFor();
+    await shot(olga, 'internet');
+  });
+  await step('hears the news over a socket, for connections that hold back long answers', async () => {
+    const two = await olga.context().newPage();
+    const sockets = [];
+    two.on('websocket', (x) => sockets.push(x.url()));
+    await two.addInitScript(() => localStorage.setItem('wk:news', JSON.stringify('socket')));
+    await two.goto(base);
+    await two.locator('.side .leaf').first().waitFor();
+    assert.ok(sockets.some((u) => u.endsWith('/api/stream')), 'the socket is used');
+    const { spaces } = await (await two.request.get(`${base}/api/me`)).json();
+    await send('/pages', { space: spaces[0].id, title: 'Heard over a socket' });
+    await two.locator('.side .leaf', { hasText: 'Heard over a socket' }).waitFor();
+    await two.evaluate(() => localStorage.removeItem('wk:news'));
+    await two.close();
+  });
   await step('moves in from Confluence and Notion', async () => {
     const { spaces } = await (await olga.request.get(`${base}/api/me`)).json();
     const space = spaces[0].id;
@@ -913,6 +1058,13 @@ try {
     const a = olga.locator('.paper a', { hasText: 'Notes in C:\\old\\' });
     await a.waitFor();
     assert.equal(await a.getAttribute('href'), `/p/${target}`);
+  });
+  await step('opens a page with a # in its title, and still leads to a heading', async () => {
+    const guide = await make('C# guide', 'Curly brackets.');
+    const handbook = await make('Handbook', '## Holidays');
+    await olga.goto(`${base}/p/${await make('Languages', '[[C# guide]] and [[Handbook#Holidays]] and [[Lost#One]]')}`);
+    await olga.locator('.paper a', { hasText: 'C# guide' }).waitFor();
+    assert.deepEqual(await olga.locator('.paper .prose a').evaluateAll((all) => all.map((a) => a.getAttribute('href') ?? a.dataset.create)), [`/p/${guide}`, `/p/${handbook}#holidays`, 'Lost']);
   });
   await step('speaks other languages', async () => {
     const state = await olga.context().storageState();

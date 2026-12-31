@@ -66,3 +66,10 @@ export default (wikeep) => {
 `page` has `id`, `title` and `body`. Plugins can call the [API](api.md) with `fetch('/api/…')` as the person who is signed in.
 
 The plugins that come with Wikeep are good examples: [chart](../src/plugins/chart), [board](../src/plugins/board) and [CSV tables](../src/plugins/csv).
+
+### Numbers in charts
+
+In a chart block, both `Sales: 12, 9` and `Sales: 12,9` give two values, 12 and 9.
+Use a dot for decimals, as in `12.9`. If a comma between digits is followed by
+exactly three digits, the chart asks you to clarify. Write `1200` or `1 200`
+for one thousand two hundred, and `1, 200` for two values.

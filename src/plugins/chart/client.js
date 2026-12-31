@@ -18,13 +18,17 @@ function number(v) {
 function read(text) {
   const c = { type: 'bar', title: '', names: [], rows: [] };
   for (const line of text.split('\n')) {
-    const m = /^\s*(.+?)\s*:\s*(.*?)\s*$/.exec(line);
+    // A time can be the label. Keep the first colon for directives like "title: Lunch: a survey".
+    const m = /^\s*(\d{1,2}:\d{2}(?::\d{2})?|.+?)\s*:\s*(.*?)\s*$/.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     if (key === 'type') c.type = m[2].toLowerCase();
     else if (key === 'title') c.title = m[2];
     else if (key === 'names') c.names = m[2].split(',').map((s) => s.trim());
-    else c.rows.push({ label: m[1], values: m[2].split(',').map(number), line: line.trim() });
+    else {
+      if (/\d,\d{3}(?!\d)/.test(m[2])) throw new Error(`Write "1200" for one number or "1, 200" for two. Check this line: "${line.trim()}"`);
+      c.rows.push({ label: m[1], values: m[2].split(',').map(number), line: line.trim() });
+    }
   }
   if (!c.rows.length) throw new Error('Write one line for each label, like "Jan: 12".');
   const bad = c.rows.find((r) => r.values.some((v) => !Number.isFinite(v)));
