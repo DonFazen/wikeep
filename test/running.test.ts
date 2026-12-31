@@ -96,6 +96,59 @@ describe('a trash that empties itself', () => {
   });
 });
 
+describe('emptying the trash of a space', () => {
+  it('deletes what this person may delete and has seen, with its files, and writes that down', async (t) => {
+    const w = await wiki();
+    t.after(w.stop);
+    const sam = await w.invite('Sam');
+    const add = async (title: string, parent?: string) => w.page(w.owner, { title, ...(parent ? { parent } : {}) });
+    const upload = async (page: string) => join(w.dir, 'files', (await (await w.owner.raw(`/api/pages/${page}/files?name=a.txt`, { method: 'POST', body: page })).json()).url.split('/')[2]);
+    const [old, lone, closed, kept] = [await add('Old'), await add('Lone'), await add('Closed'), await add('Kept')];
+    const inside = await add('Inside old', old);
+    const files = { inside: await upload(inside), closed: await upload(closed), kept: await upload(kept) };
+    // Sam can read this one, but not change it.
+    assert.equal((await w.owner.put(`/pages/${closed}/limits`, { closed: 1, people: [] })).status, 200);
+    for (const p of [old, lone, closed]) assert.equal((await w.owner.del(`/pages/${p}`)).status, 200);
+    const other = (await w.owner.post('/spaces', { name: 'Other' })).data.id;
+    const elsewhere = await w.page(w.owner, { space: other, title: 'Elsewhere' });
+    await w.owner.del(`/pages/${elsewhere}`);
+    const trash = async (who: Who, space = w.team) => (await who.get(`/spaces/${space}/trash`)).data.map((p: any) => p.title).sort();
+    assert.deepEqual(await trash(sam), ['Lone', 'Old']);
+
+    // A page that went into the trash after Sam looked at the list stays.
+    const seen = (await sam.get(`/spaces/${w.team}/trash`)).data[0].at;
+    const late = await add('Late');
+    await w.owner.del(`/pages/${late}`);
+    w.db.raw.exec(`UPDATE pages SET trashed_at = ${seen + 1} WHERE id = '${late}'`);
+    assert.equal((await sam.del(`/spaces/${w.team}/trash?until=${seen}`)).status, 200);
+    assert.deepEqual(await trash(w.owner), ['Closed', 'Late']);
+    assert.deepEqual([files.inside, files.closed, files.kept].map((f) => existsSync(f)), [false, true, true]);
+    assert.equal((await w.owner.get(`/pages/${kept}`)).status, 200);
+
+    // The owner may delete the rest. A name that not everyone may see is not in the activity list.
+    assert.equal((await w.owner.del(`/spaces/${w.team}/trash`)).status, 200);
+    assert.deepEqual(await trash(w.owner), []);
+    assert.deepEqual(await trash(w.owner, other), ['Elsewhere'], 'another space keeps its trash');
+    assert.ok(!existsSync(files.closed));
+    const list = (await w.owner.get('/activity?action=page.erased')).data.map((a: any) => `${a.who}: ${a.detail}`).sort();
+    assert.deepEqual(list, ['Olga Owner: Closed', 'Olga Owner: Late', 'Sam: Lone', 'Sam: Old']);
+    assert.equal((await w.owner.del(`/spaces/${w.team}/trash`)).status, 200, 'nothing left to do');
+  });
+  it('is not for guests, keys, or people who can only read', async (t) => {
+    const w = await wiki();
+    t.after(w.stop);
+    const space = (await w.owner.post('/spaces', { name: 'Read only', teamRole: 'view' })).data.id;
+    const page = await w.page(w.owner, { space, title: 'Stays' });
+    await w.owner.del(`/pages/${page}`);
+    const [sam, gus, key] = [await w.invite('Sam'), await w.invite('Gus', 'guest'), w.as({ authorization: `Bearer ${await w.key(w.owner, 'write')}` })];
+    await sam.del(`/spaces/${space}/trash`);
+    assert.equal((await gus.del(`/spaces/${space}/trash`)).status, 404);
+    assert.equal((await key.del(`/spaces/${space}/trash`)).status, 403);
+    assert.equal((await w.nobody.del(`/spaces/${space}/trash`)).status, 401);
+    assert.equal((await w.owner.get(`/spaces/${space}/trash`)).data.length, 1);
+  });
+});
+
 describe('watching over it', () => {
   it('has numbers for Prometheus, only for whoever has the key', async (t) => {
     const closed = await wiki();
