@@ -11,6 +11,7 @@ import { api, attempt, blocks, pagePath, state, t, toast } from './lib.ts';
 import type { LiveDoc } from './livedoc.ts';
 import { LANGS } from './languages.ts';
 import { render } from './markdown.ts';
+import { spreadsheetTable } from './spreadsheet.ts';
 
 const look = HighlightStyle.define([
   { tag: g.strong, fontWeight: '700' }, { tag: g.emphasis, fontStyle: 'italic' }, { tag: g.strikethrough, textDecoration: 'line-through' },
@@ -264,9 +265,22 @@ export function createEditor(parent: HTMLElement, live: LiveDoc, pageId: string,
       paste(e, view) {
         const files = [...(e.clipboardData?.files ?? [])];
         if (files.length) { e.preventDefault(); void uploadInto(view, pageId, files); return true; }
-        const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+        const raw = e.clipboardData?.getData('text/plain') ?? '';
+        const text = raw.trim();
         const { from, to } = view.state.selection.main;
         if (from !== to && /^https?:\/\/\S+$/.test(text)) { e.preventDefault(); view.dispatch({ changes: { from, to, insert: `[${view.state.sliceDoc(from, to)}](${text})` } }); return true; }
+        const table = spreadsheetTable(raw);
+        if (table) {
+          let inCode = false;
+          for (let n: any = syntaxTree(view.state).resolveInner(from, -1); n; n = n.parent) if (['CodeText', 'FencedCode', 'CodeBlock', 'InlineCode'].includes(n.name)) inCode = true;
+          if (!inCode) {
+            e.preventDefault();
+            const before = from > 0 && view.state.sliceDoc(from - 1, from) !== '\n' ? '\n\n' : '';
+            const insert = `${before}${table}\n`;
+            view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input.paste' });
+            return true;
+          }
+        }
         return false;
       },
       drop(e, view) {
