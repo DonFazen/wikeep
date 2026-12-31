@@ -45,12 +45,12 @@ export class Search {
       const files = this.db.all<{ name: string }>('SELECT name FROM files WHERE page_id = ?', p.id).map((f) => f.name).join('\n');
       this.db.run('INSERT INTO pages_fts (rowid, title, body, files) VALUES (?, ?, ?, ?)',
         n, `${p.title.normalize('NFC')}  `, `${p.body.normalize('NFC')}\n\n`, files ? `${files.normalize('NFC')}\n\n` : '');
-      const links = pageLinks(p.body).map((l) => [l.id ?? null, l.title ?? null] as const);
-      const had = this.db.all<{ a: string | null; b: string | null }>('SELECT to_id a, to_title b FROM links WHERE from_id = ? ORDER BY rowid', p.id);
-      if (had.length !== links.length || had.some((h, i) => h.a !== links[i]![0] || h.b !== links[i]![1])) {
+      const links = pageLinks(p.body).map((l) => [l.id ?? null, l.title ?? null, l.whole ?? null] as const);
+      const had = this.db.all<{ a: string | null; b: string | null; c: string | null }>('SELECT to_id a, to_title b, whole c FROM links WHERE from_id = ? ORDER BY rowid', p.id);
+      if (had.length !== links.length || had.some((h, i) => h.a !== links[i]![0] || h.b !== links[i]![1] || h.c !== links[i]![2])) {
         this.db.run('DELETE FROM links WHERE from_id = ?', p.id);
         for (const l of links) {
-          this.db.run('INSERT INTO links VALUES (?, ?, ?)', p.id, ...l);
+          this.db.run('INSERT INTO links VALUES (?, ?, ?, ?)', p.id, ...l);
           if (l[0]) this.db.run('INSERT OR IGNORE INTO gone SELECT ? WHERE NOT EXISTS (SELECT 1 FROM pages WHERE id = ?)', l[0], l[0]);
         }
       }

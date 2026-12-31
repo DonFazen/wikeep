@@ -924,6 +924,44 @@ try {
     await olga.getByRole('heading', { name: 'Forgotten' }).waitFor();
     await shot(olga, 'insights');
   });
+  await step('has twelve looks', async () => {
+    await olga.goto(`${base}/settings`);
+    await olga.locator('.look').first().waitFor();
+    assert.equal(await olga.locator('.look').count(), 12);
+    await shot(olga, 'looks');
+    const seen = new Set();
+    for (const look of ['white', 'sand', 'rose', 'ocean', 'mint', 'black', 'night', 'dim', 'plum', 'forest']) {
+      await olga.locator('.look', { has: olga.locator(`xpath=self::*[@data-look="${look}"]`) }).click();
+      assert.equal(await olga.evaluate(() => document.documentElement.dataset.look), look);
+      await olga.goto(base);
+      await olga.locator('.side').waitFor();
+      seen.add(await olga.evaluate(() => `${getComputedStyle(document.body).backgroundColor} ${getComputedStyle(document.querySelector('.side')).backgroundColor}`));
+      await shot(olga, `look-${look}`);
+      await olga.goto(`${base}/settings`);
+    }
+    assert.equal(seen.size, 10, 'every look has its own colors');
+    await olga.getByLabel('Light or dark, same as this device').check();
+    assert.equal(await olga.evaluate(() => document.documentElement.dataset.look), undefined);
+    await olga.goto(`${base}/settings/people`);
+    await olga.getByRole('heading', { name: 'Who can reach the wiki' }).waitFor();
+    await olga.getByLabel(/^Public: the internet/).click();
+    await olga.getByText('winget install').waitFor();
+    await shot(olga, 'internet');
+  });
+  await step('hears the news over a socket, for connections that hold back long answers', async () => {
+    const two = await olga.context().newPage();
+    const sockets = [];
+    two.on('websocket', (x) => sockets.push(x.url()));
+    await two.addInitScript(() => localStorage.setItem('wk:news', JSON.stringify('socket')));
+    await two.goto(base);
+    await two.locator('.side .leaf').first().waitFor();
+    assert.ok(sockets.some((u) => u.endsWith('/api/stream')), 'the socket is used');
+    const { spaces } = await (await two.request.get(`${base}/api/me`)).json();
+    await send('/pages', { space: spaces[0].id, title: 'Heard over a socket' });
+    await two.locator('.side .leaf', { hasText: 'Heard over a socket' }).waitFor();
+    await two.evaluate(() => localStorage.removeItem('wk:news'));
+    await two.close();
+  });
   await step('moves in from Confluence and Notion', async () => {
     const { spaces } = await (await olga.request.get(`${base}/api/me`)).json();
     const space = spaces[0].id;
@@ -1049,6 +1087,13 @@ try {
     const a = olga.locator('.paper a', { hasText: 'Notes in C:\\old\\' });
     await a.waitFor();
     assert.equal(await a.getAttribute('href'), `/p/${target}`);
+  });
+  await step('opens a page with a # in its title, and still leads to a heading', async () => {
+    const guide = await make('C# guide', 'Curly brackets.');
+    const handbook = await make('Handbook', '## Holidays');
+    await olga.goto(`${base}/p/${await make('Languages', '[[C# guide]] and [[Handbook#Holidays]] and [[Lost#One]]')}`);
+    await olga.locator('.paper a', { hasText: 'C# guide' }).waitFor();
+    assert.deepEqual(await olga.locator('.paper .prose a').evaluateAll((all) => all.map((a) => a.getAttribute('href') ?? a.dataset.create)), [`/p/${guide}`, `/p/${handbook}#holidays`, 'Lost']);
   });
   await step('speaks other languages', async () => {
     const state = await olga.context().storageState();

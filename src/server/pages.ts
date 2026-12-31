@@ -153,15 +153,21 @@ export class Pages {
   }
 
   private linkedFrom(actor: Actor, page: PageRow) {
-    const can = this.access.filter(actor.user);
-    return this.db.all<any>(`SELECT p.id, p.title, p.icon FROM (SELECT from_id FROM links WHERE to_id = ? UNION SELECT from_id FROM links WHERE to_id IS NULL AND to_title = ? COLLATE NOCASE) l CROSS JOIN pages p ON p.id = l.from_id
-      WHERE p.id <> ? AND p.trashed_at IS NULL AND ${can.sql} ORDER BY p.title LIMIT 50`, page.id, page.title, page.id, ...can.args);
+    const [can, x] = [this.access.filter(actor.user), this.access.filter(actor.user, 1, 'x')];
+    // [[C# guide]] belongs to the page with that title. Only when there is none, it belongs to the page "C".
+    return this.db.all<any>(`SELECT p.id, p.title, p.icon FROM (SELECT from_id FROM links WHERE to_id = ? UNION SELECT from_id FROM links WHERE to_id IS NULL AND whole = ? COLLATE NOCASE
+        UNION SELECT k.from_id FROM links k WHERE k.to_id IS NULL AND k.to_title = ? COLLATE NOCASE AND (k.whole IS NULL OR NOT EXISTS (SELECT 1 FROM pages x WHERE x.title = k.whole COLLATE NOCASE AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}))) l CROSS JOIN pages p ON p.id = l.from_id
+      WHERE p.id <> ? AND p.trashed_at IS NULL AND ${can.sql} ORDER BY p.title LIMIT 50`, page.id, page.title, page.title, ...x.args, page.id, ...can.args);
   }
 
   /** Where each [[Page title]] in this page leads, for this reader. */
   private wikiLinks(actor: Actor, space: string, body: string): Record<string, string | null> {
     const out: Record<string, string | null> = {};
-    if (body.includes('[[')) for (const l of pageLinks(body)) if (l.title) out[l.title.toLowerCase()] = this.byTitle(actor, l.title, space)?.id ?? null;
+    if (body.includes('[[')) for (const l of pageLinks(body)) {
+      const whole = l.whole && this.byTitle(actor, l.whole, space);
+      if (whole) out[l.whole!.toLowerCase()] = whole.id;
+      else if (l.title) out[l.title.toLowerCase()] = this.byTitle(actor, l.title, space)?.id ?? null;
+    }
     return out;
   }
 
@@ -194,7 +200,9 @@ export class Pages {
   map(actor: Actor, spaceId: string) {
     const pages = this.tree(actor, spaceId).slice(0, 1500).map((p) => ({ id: p.id, title: p.title, icon: p.icon, parent: p.parent }));
     const here = new Set(pages.map((p) => p.id));
-    const links = this.db.all<any>(`SELECT DISTINCT l.from_id a, coalesce(l.to_id, t.id) b FROM pages p CROSS JOIN links l ON l.from_id = p.id LEFT JOIN pages t ON l.to_id IS NULL AND t.title = l.to_title COLLATE NOCASE AND +t.space_id = p.space_id AND t.trashed_at IS NULL
+    const links = this.db.all<any>(`SELECT DISTINCT l.from_id a, coalesce(l.to_id, w.id, t.id) b FROM pages p CROSS JOIN links l ON l.from_id = p.id
+      LEFT JOIN pages w ON l.to_id IS NULL AND w.title = l.whole COLLATE NOCASE AND +w.space_id = p.space_id AND w.trashed_at IS NULL
+      LEFT JOIN pages t ON l.to_id IS NULL AND t.title = l.to_title COLLATE NOCASE AND +t.space_id = p.space_id AND t.trashed_at IS NULL
       WHERE p.space_id = ? AND p.trashed_at IS NULL`, spaceId).filter((l) => l.b);
     return { pages, links: links.filter((l) => here.has(l.a) && here.has(l.b) && l.a !== l.b) };
   }
@@ -248,7 +256,7 @@ export class Pages {
         UNION ALL
         SELECT l.from_id, 'a deleted page' FROM gone g CROSS JOIN links l ON l.to_id = g.id
         UNION ALL
-        SELECT l.from_id, l.to_title FROM links l WHERE l.to_id IS NULL AND NOT EXISTS (SELECT 1 FROM pages x WHERE x.title = l.to_title COLLATE NOCASE AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')})
+        SELECT l.from_id, l.to_title FROM links l WHERE l.to_id IS NULL AND l.to_title <> '' AND NOT EXISTS (SELECT 1 FROM pages x WHERE x.title COLLATE NOCASE IN (l.to_title, l.whole) AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}) GROUP BY l.from_id, l.to_title COLLATE NOCASE
       ) m CROSS JOIN pages p ON p.id = m.from_id JOIN spaces s ON s.id = p.space_id WHERE p.trashed_at IS NULL AND ${unindexed(from.sql)} GROUP BY p.id ORDER BY p.title LIMIT 100`, ...to.args, ...x.args, ...from.args)
       .map((b) => ({ ...b, missing: JSON.parse(b.missing) as string[] }));
   }

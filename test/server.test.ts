@@ -277,6 +277,30 @@ describe('pages', () => {
     await w.owner.del(`/pages/${target}`);
     assert.equal((await broken()).length, 3);
   });
+  it('finds a page with a # in its title, and still leads to a heading', async () => {
+    const guide = await w.page(w.owner, { title: 'C# guide' });
+    const handbook = await w.page(w.owner, { title: 'Handbook' });
+    const from = await w.page(w.owner, { title: 'Languages', body: '[[c# Guide]] and [[Handbook#Holidays]] and [[Handbook#Leave]] and [[Lost#One]] and [[lost#Two]] and [[#Here]]' });
+    const see = async (id: string) => (await w.owner.get(`/pages/${id}`)).data;
+    const missing = async () => (await w.owner.get('/care')).data.broken.find((b: any) => b.id === from)?.missing;
+    const leadsTo = async () => (await w.owner.get(`/spaces/${w.team}/map`)).data.links.filter((l: any) => l.a === from).map((l: any) => l.b).sort();
+    assert.deepEqual((await see(from)).links, { 'c# guide': guide, handbook, lost: null });
+    assert.deepEqual((await missing()).map((m: string) => m.toLowerCase()), ['lost']);
+    assert.deepEqual((await see(guide)).linkedFrom.map((l: any) => l.id), [from]);
+    assert.deepEqual((await see(handbook)).linkedFrom.map((l: any) => l.id), [from]);
+    assert.deepEqual(await leadsTo(), [guide, handbook].sort());
+
+    // A page called "C" does not take the link away, until the page with the whole title is gone.
+    const c = await w.page(w.owner, { title: 'C' });
+    assert.equal((await see(from)).links['c# guide'], guide);
+    assert.deepEqual((await see(c)).linkedFrom, []);
+    await w.owner.del(`/pages/${guide}`);
+    assert.deepEqual((await see(from)).links, { c, handbook, lost: null });
+    assert.deepEqual((await see(c)).linkedFrom.map((l: any) => l.id), [from]);
+    assert.deepEqual(await leadsTo(), [c, handbook].sort());
+    await w.owner.del(`/pages/${c}`);
+    assert.deepEqual((await missing()).map((m: string) => m.toLowerCase()).sort(), ['c', 'lost']);
+  });
   it('stamps pages, and reminds the person who looks after them', async () => {
     const member = await w.invite('Kai Keeper');
     const p = await w.page(w.owner, { title: 'Policy' });
@@ -652,7 +676,7 @@ describe('small parts', () => {
     }
   });
   it('finds page links but not ones inside code', () => {
-    assert.deepEqual(pageLinks('[a](/p/abc) [[Title#part|label]] [a](/p/abc)\n```\n[[no]]\n```\n`[[nor this]]` [[Yes]]'), [{ id: 'abc' }, { title: 'Title' }, { title: 'Yes' }]);
+    assert.deepEqual(pageLinks('[a](/p/abc) [[Title#part|label]] [a](/p/abc)\n```\n[[no]]\n```\n`[[nor this]]` [[Yes]]'), [{ id: 'abc' }, { title: 'Title', whole: 'Title#part' }, { title: 'Yes' }]);
   });
   it('shows and marks words with signs inside them, but not emphasis signs', () => {
     const marked = (body: string, word: string) => {

@@ -74,6 +74,8 @@ To keep it installed:
 npm install -g @uniqueoss/wikeep
 wikeep                          # http://localhost:4600, data in ~/.wikeep
 wikeep --port 8080 --data ./wiki
+wikeep --wifi                   # private: people in the same Wi-Fi or office network
+wikeep --share                  # public: a link that works from anywhere, through Cloudflare
 wikeep --help
 ```
 
@@ -182,10 +184,10 @@ MIT license. It includes other people's open-source work, credited in [THIRD-PAR
   <a href="https://github.com/8ball-1" title="8ball-1"><img src=".github/contributors/8ball-1.svg" width="40" height="40" alt="8ball-1"/></a>
   <a href="https://github.com/ame-ml-ai" title="ame-ml-ai"><img src=".github/contributors/ame-ml-ai.svg" width="40" height="40" alt="ame-ml-ai"/></a>
   <a href="https://github.com/Enrilefty" title="Enrilefty"><img src=".github/contributors/enrilefty.svg" width="40" height="40" alt="Enrilefty"/></a>
+  <a href="https://github.com/PhysBY" title="PhysBY"><img src=".github/contributors/physby.svg" width="40" height="40" alt="PhysBY"/></a>
   <a href="https://github.com/Saksham576" title="Saksham576"><img src=".github/contributors/saksham576.svg" width="40" height="40" alt="Saksham576"/></a>
   <a href="https://github.com/adityasingh09686" title="adityasingh09686"><img src=".github/contributors/adityasingh09686.svg" width="40" height="40" alt="adityasingh09686"/></a>
   <a href="https://github.com/Phoenix0531-sudo" title="Phoenix0531-sudo"><img src=".github/contributors/phoenix0531-sudo.svg" width="40" height="40" alt="Phoenix0531-sudo"/></a>
-  <a href="https://github.com/PhysBY" title="PhysBY"><img src=".github/contributors/physby.svg" width="40" height="40" alt="PhysBY"/></a>
   <a href="https://github.com/sar-kaar" title="sar-kaar"><img src=".github/contributors/sar-kaar.svg" width="40" height="40" alt="sar-kaar"/></a>
   <a href="https://github.com/SuNeK9" title="SuNeK9"><img src=".github/contributors/sunek9.svg" width="40" height="40" alt="SuNeK9"/></a>
   <a href="https://github.com/uniqueopensource" title="uniqueopensource"><img src=".github/contributors/uniqueopensource.svg" width="40" height="40" alt="uniqueopensource"/></a>

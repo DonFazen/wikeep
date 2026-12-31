@@ -20,7 +20,8 @@ export function withoutCode(md: string): string {
     .replace(/(`+)(?!`)[^\n]*?[^`]\1(?!`)/g, (m) => ' '.repeat(m.length));
 }
 
-export interface PageLink { id?: string; title?: string }
+/** `whole` is set when there is a # in a [[link]]: "C# guide" can be the title of a page, or the page "C" and a heading in it. */
+export interface PageLink { id?: string; title?: string; whole?: string }
 /** Finds links to other pages: [text](/p/id) and [[Page title]]. */
 export function pageLinks(md: string): PageLink[] {
   const text = withoutCode(md);
@@ -29,8 +30,9 @@ export function pageLinks(md: string): PageLink[] {
   const add = (key: string, link: PageLink) => { if (!seen.has(key)) { seen.add(key); out.push(link); } };
   for (const m of text.matchAll(/\]\(<?\/p\/([a-z0-9]+)/g)) add(m[1]!, { id: m[1]! });
   for (const m of text.matchAll(/\[\[([^\[\]|\n]{1,200})(?:\|[^\[\]\n]{1,200})?\]\]/g)) {
-    const title = m[1]!.split('#')[0]!.trim();
-    if (title) add(`[[${title.toLowerCase()}`, { title });
+    const whole = m[1]!.trim();
+    const title = whole.split('#')[0]!.trim();
+    if (whole) add(`[[${whole.toLowerCase()}`, whole.includes('#') ? { title, whole } : { title });
   }
   return out;
 }
