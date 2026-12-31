@@ -37,7 +37,8 @@ const show = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 function draw(el, text) {
   const c = read(text);
-  const W = 680; const H = 320;
+  const W = 680;
+  const H = c.type === 'pie' ? Math.max(320, 60 + c.rows.length * 27 + 16) : 320;
   const svg = make('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${c.title || 'Chart'}: ${c.rows.map((r) => `${r.label} ${r.values.join(', ')}`).join('; ')}` });
   const series = Math.max(...c.rows.map((r) => r.values.length));
   if (c.type === 'pie') {
