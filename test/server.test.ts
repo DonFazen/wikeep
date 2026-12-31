@@ -427,6 +427,16 @@ describe('files, public links, import and export', () => {
     assert.equal((await w.as({ cookie: r.headers.get('set-cookie')!.split(';')[0]! }).get(`/shared/${id}`)).data.page.body, 'classified');
     assert.equal((await w.as({ cookie: `wk_share_${id}=guess` }).get(`/shared/${id}`)).status, 401);
   });
+  it('keeps tags on a copy and on a page made from a template', async () => {
+    for (const template of [false, true]) {
+      const source = await w.page(w.owner, { title: 'Meeting notes' });
+      await w.owner.patch(`/pages/${source}`, { template, tags: ['weekly', 'meeting'] });
+      assert.equal((await w.owner.get(`/pages/${source}`)).data.template, template);
+      const copy = await w.page(w.owner, { title: 'Monday', from: source });
+      await w.owner.patch(`/pages/${source}`, { tags: ['changed'] });
+      assert.deepEqual((await w.owner.get(`/pages/${copy}`)).data.tags, ['meeting', 'weekly']);
+    }
+  });
   it('gives a copied page its own pictures and files', async () => {
     const reader = await w.invite('Rita Reader');
     const secret = (await w.owner.post('/spaces', { name: 'Secret', private: true })).data.id;

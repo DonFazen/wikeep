@@ -260,7 +260,10 @@ export class Pages {
       const last = this.db.get<{ m: number | null }>('SELECT max(position) m FROM pages WHERE space_id = ? AND parent_id IS ? AND trashed_at IS NULL', input.space, above?.id ?? null)!.m ?? 0;
       const { lastInsertRowid: n } = this.db.run(`INSERT INTO pages (id, space_id, parent_id, position, title, icon, is_template, created_by, updated_by, updated_via, created_at, updated_at, guard, lock) VALUES (${marks(14)})`,
         id, input.space, above?.id ?? null, last + 1024, title, icon.slice(0, 16), input.template ? 1 : 0, actor.user.id, actor.user.id, actor.via, now, now, above?.guard ?? null, above?.lock ?? null);
-      if (input.from && input.files) body = input.files(id, body);
+      if (input.from) {
+        this.db.run('INSERT INTO tags (page_id, tag) SELECT ?, tag FROM tags WHERE page_id = ?', id, input.from);
+        if (input.files) body = input.files(id, body);
+      }
       this.db.run('INSERT INTO texts (n, body) VALUES (?, ?)', n, body);
       this.db.run('INSERT INTO revisions (page_id, title, body, user_id, via, started_at, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, title, body, actor.user.id, actor.via, now, now);
       if (actor.via !== 'import') this.finder.now(id);
