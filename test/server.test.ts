@@ -205,6 +205,38 @@ describe('pages', () => {
     assert.equal((await w.owner.get(`/pages/${p}`)).data.body, 'one');
     assert.equal((await w.owner.get(`/pages/${p}/history`)).data.length, 4);
   });
+  it('goes back to the old title too, and can undo that', async () => {
+    const p = await w.page(w.owner, { title: 'Old name', body: 'one' });
+    const history = async () => (await w.owner.get(`/pages/${p}/history`)).data;
+    const version = async (n: number) => (await w.owner.get(`/pages/${p}/history/${(await history())[n].id}`)).data;
+    const now = async () => { const { title, body } = (await w.owner.get(`/pages/${p}`)).data; return [title, body]; };
+    const later = () => w.db.raw.exec('UPDATE revisions SET saved_at = saved_at - 3600000, started_at = started_at - 3600000');
+    later();
+    await w.owner.patch(`/pages/${p}`, { title: 'New name' });
+    const renamed = await version(0);
+    assert.deepEqual([renamed.titleBefore, renamed.title, renamed.before, renamed.body], ['Old name', 'New name', 'one', 'one']);
+
+    // Only the title differs.
+    await w.owner.post(`/pages/${p}/history/${(await history())[1].id}`);
+    assert.deepEqual(await now(), ['Old name', 'one']);
+    assert.match((await history())[0].note, /^Went back/);
+    assert.equal((await version(0)).titleBefore, 'New name');
+    const found = async (q: string) => (await w.owner.get(`/search?q=${q}`)).data.some((r: any) => r.id === p);
+    assert.deepEqual([await found('Old'), await found('New')], [true, false]);
+
+    // The title and the text differ, and one version has both.
+    await w.owner.post(`/pages/${p}/history/${(await history())[1].id}`);
+    assert.deepEqual(await now(), ['New name', 'one']);
+    await w.owner.put(`/pages/${p}/body`, { body: 'two' });
+    const before = (await history()).length;
+    await w.owner.post(`/pages/${p}/history/${(await history()).at(-1).id}`);
+    assert.deepEqual(await now(), ['Old name', 'one']);
+    assert.equal((await history()).length, before + 1);
+    await w.owner.post(`/pages/${p}/history/${(await history())[1].id}`);
+    assert.deepEqual(await now(), ['New name', 'two'], 'going back can be undone');
+    assert.equal((await version(1)).titleBefore, 'New name');
+    assert.equal((await history()).length, before + 2);
+  });
   it('finds words in any language, short words, tags and near misses', async () => {
     const p = await w.page(w.owner, { title: '会議の議事録', body: '来週の予定について話し合いました。Über große Größe. Go is fun.' });
     await w.page(w.owner, { title: 'Onboarding checklist', body: '100% "quoted" AND (odd) * text:' });
