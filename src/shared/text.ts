@@ -1,3 +1,5 @@
+import { GFM, parser } from '@lezer/markdown';
+
 /** The smallest single replacement that turns `from` into `to`. Never splits a surrogate pair. */
 export function smallestEdit(from: string, to: string): { at: number; remove: number; insert: string } | null {
   if (from === to) return null;
@@ -37,32 +39,45 @@ export function pageLinks(md: string): PageLink[] {
   return out;
 }
 
-const TASK = () => /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\](?=\s)/gm;
+const taskParser = parser.configure(GFM);
+interface TaskMarker { check: number; end: number }
+
+/** Positions of the rendered Markdown task markers, preserving original source offsets. */
+function taskMarkers(md: string): TaskMarker[] {
+  if (!/\[[ xX]\]/.test(md)) return [];
+  const markers: TaskMarker[] = [];
+  taskParser.parse(md).cursor().iterate((node) => {
+    if (node.name !== 'TaskMarker') return;
+    const newline = md.indexOf('\n', node.to);
+    const end = newline < 0 ? md.length : newline;
+    // Marked does not render bare checkboxes without text on their first line.
+    if (md.slice(node.to, end).trim()) markers.push({ check: node.from + 1, end });
+  });
+  return markers;
+}
+
 export interface Task { at: number; text: string; done: boolean; due: string | null }
+function readTask(md: string, marker: TaskMarker, at: number): Task {
+  const line = md.slice(marker.check + 2, marker.end);
+  const day = /(?<![\d-])20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])/.exec(line)?.[0] ?? null;
+  const text = line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, a, b) => b ?? a).replace(/[*_~`]{1,3}(?=\S)|(?<=\S)[*_~`]{1,3}/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return { at, text, done: md[marker.check] !== ' ', due: day && new Date(day).toISOString().startsWith(day) ? day : null };
+}
+
 /** The tasks on a page, in order. A day is written like 2027-01-31. */
 export function tasksIn(md: string): Task[] {
-  if (!md.includes('[')) return [];
-  let at = 0;
-  return [...withoutCode(md).matchAll(TASK())].map((m) => {
-    const from = m.index + m[0].length;
-    const end = md.indexOf('\n', from);
-    const line = md.slice(from, end < 0 ? undefined : end);
-    const day = /(?<![\d-])20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])/.exec(line)?.[0] ?? null;
-    const text = line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, a, b) => b ?? a).replace(/[*_~`]{1,3}(?=\S)|(?<=\S)[*_~`]{1,3}/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    return { at: at++, text, done: m[1] !== ' ', due: day && new Date(day).toISOString().startsWith(day) ? day : null };
-  });
+  return taskMarkers(md).map((marker, index) => readTask(md, marker, index));
 }
 /** Ticks or unticks the nth task on a page. Returns null if there is no such task any more.
  *  `text` is what the task says, for lists that may be older than the page. */
 export function setTask(md: string, n: number, on: boolean, text?: string): string | null {
+  const markers = taskMarkers(md);
   if (text !== undefined) {
-    const all = tasksIn(md);
+    const all = markers.map((marker, index) => readTask(md, marker, index));
     if (all[n]?.text !== text) { const now = all.find((x) => x.text === text); if (!now) return null; n = now.at; }
   }
-  const task = TASK();
-  let i = 0;
-  for (const m of withoutCode(md).matchAll(task)) if (i++ === n) { const at = m.index + m[0].length - 2; return md.slice(0, at) + (on ? 'x' : ' ') + md.slice(at + 1); }
-  return null;
+  const marker = markers[n];
+  return marker ? md.slice(0, marker.check) + (on ? 'x' : ' ') + md.slice(marker.check + 1) : null;
 }
 
 export interface Hit { text: string; marks: [number, number][] }

@@ -359,6 +359,32 @@ try {
   const send = (path, body, method = 'POST') => olga.evaluate(async ([p, b, m]) => { const r = await fetch(`/api${p}`, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); }, [path, body, method]);
   const make = (title, body) => olga.evaluate(async ([t, b]) => { const post = (p, x) => fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }).then((r) => r.json()); const space = (await fetch('/api/me').then((r) => r.json())).spaces[0].id; return (await post('/api/pages', { space, title: t, body: b })).id; }, [title, body]);
 
+  await step('ticks the visible checkbox after hidden task examples', async () => {
+    const body = [
+      '<!--', '- [ ] Hidden 2027-01-01', '-->', '',
+      '    - [ ] Indented example 2027-01-01', '',
+      '- [ ] Visible 2027-01-01', '  - [x] Nested 2027-01-01', '> - [ ] Quoted 2027-01-01', '',
+      '<details>', '<summary>More</summary>', '', '- [ ] Details 2027-01-01', '', '</details>',
+    ].join('\n');
+    const page = await make('Visible checkboxes', body);
+    await olga.goto(`${base}/p/${page}`);
+    const boxes = olga.locator('.prose li.task input');
+    await boxes.first().waitFor();
+    assert.equal(await boxes.count(), 4);
+    let expected = body;
+    for (const [index, name, on] of [[0, 'Visible', true], [1, 'Nested', false], [2, 'Quoted', true], [3, 'Details', true]]) {
+      if (index === 3) await olga.locator('.prose details summary').click();
+      await boxes.nth(index).setChecked(on);
+      expected = expected.replace(`[${on ? ' ' : 'x'}] ${name}`, `[${on ? 'x' : ' '}] ${name}`);
+      await wait(() => olga.evaluate(async ([id, md]) => (await fetch(`/api/pages/${id}`).then((r) => r.json())).body === md, [page, expected]), `only ${name} changes`);
+    }
+    const tasks = await olga.evaluate(async (id) => {
+      const rows = await fetch('/api/tasks?who=all').then((r) => r.json());
+      return rows.filter((row) => row.page === id).map((row) => row.text);
+    }, page);
+    assert.deepEqual(tasks, ['Nested 2027-01-01']);
+  });
+
   await step('makes a key that ends by itself, and shows when', async () => {
     await olga.goto(`${base}/settings/ai`);
     await olga.getByLabel('Name', { exact: true }).fill('For a month');

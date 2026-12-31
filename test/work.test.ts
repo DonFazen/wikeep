@@ -13,12 +13,36 @@ describe('reading tasks', () => {
     const md = ['- [ ] Plain', '```', '- [ ] In code', '```', '1. [x] Done **boldly** by 2027-02-28', '> - [ ] Quoted `code` 2027-13-01', '  * [ ] See [the plan](/p/abc) and [[Budget|money]] 2027-02-30', '- [ ]', 'text [ ] no'].join('\n');
     assert.deepEqual(tasksIn(md), [
       { at: 0, text: 'Plain', done: false, due: null }, { at: 1, text: 'Done boldly by 2027-02-28', done: true, due: '2027-02-28' },
-      { at: 2, text: 'Quoted code 2027-13-01', done: false, due: null }, { at: 3, text: 'See the plan and money 2027-02-30', done: false, due: null }, { at: 4, text: '', done: false, due: null },
+      { at: 2, text: 'Quoted code 2027-13-01', done: false, due: null }, { at: 3, text: 'See the plan and money 2027-02-30', done: false, due: null },
     ]);
     assert.equal(setTask(md, 2, true, 'Quoted code 2027-13-01')!.split('\n')[5], '> - [x] Quoted `code` 2027-13-01');
     assert.equal(setTask(`- [ ] New first\n${md}`, 0, true, 'Plain')!.split('\n').slice(0, 2).join('|'), '- [ ] New first|- [x] Plain', 'found again after the page changed');
     assert.equal(setTask(md, 0, true, 'Gone'), null);
+    assert.equal(setTask(md, 4, true), null, 'a bare [ ] item is not rendered as a checkbox');
   });
+  it('counts only rendered checkboxes in comments, code, lists, quotes and details', () => {
+    const md = [
+      '<!--', '- [ ] hidden', '-->', '',
+      '    - [ ] indented example', '', '\t- [ ] tab-indented example', '',
+      '- [ ] real', '  - [x] nested', '> 1. [ ] quoted', '',
+      '<details>', '<summary>More</summary>', '', '- [ ] inside details', '', '</details>',
+    ].join('\n');
+    assert.deepEqual(tasksIn(md), [
+      { at: 0, text: 'real', done: false, due: null },
+      { at: 1, text: 'nested', done: true, due: null },
+      { at: 2, text: 'quoted', done: false, due: null },
+      { at: 3, text: 'inside details', done: false, due: null },
+    ]);
+    for (const [index, from, to] of [
+      [0, '- [ ] real', '- [x] real'],
+      [1, '  - [x] nested', '  - [ ] nested'],
+      [2, '> 1. [ ] quoted', '> 1. [x] quoted'],
+      [3, '- [ ] inside details', '- [x] inside details'],
+    ] as const) assert.equal(setTask(md, index, index !== 1), md.replace(from, to));
+    assert.equal(setTask(md, 4, true), null);
+    assert.equal(setTask(md, 0, true, 'hidden'), null);
+  });
+
 });
 
 describe('tasks across pages', () => {
