@@ -105,6 +105,14 @@ describe('who can see what', () => {
   });
   after(() => w.stop());
 
+  it('only previews pages that are templates and that you can open', async () => {
+    const id = await w.page(w.owner, { space: secretSpace, body: 'By {{name}}' });
+    const path = `/templates/${id}`;
+    assert.equal((await w.owner.get(path)).status, 404);
+    await w.owner.patch(`/pages/${id}`, { template: true });
+    assert.deepEqual((await w.owner.get(path)).data, { body: 'By {{name}}' });
+    assert.equal((await member.get(path)).status, 404);
+  });
   it('hides a private space from everyone who was not added, admins included', async () => {
     for (const who of [member, admin, guest]) {
       assert.ok(!(await who.get('/me')).data.spaces.some((s: any) => s.id === secretSpace));

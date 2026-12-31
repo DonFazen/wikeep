@@ -1028,6 +1028,11 @@ export function createApp(db: Db, opts: Options) {
     const can = access.filter(c.actor.user);
     return db.all(`SELECT p.id, p.title, p.icon FROM pages p INDEXED BY pages_templates WHERE p.is_template = 1 AND p.trashed_at IS NULL AND ${can.sql} ORDER BY p.title`, ...can.args);
   });
+  on('GET', '/api/templates/:id', (c) => {
+    const page = access.page(c.actor, c.p[0]!);
+    if (!page.is_template) throw notFound();
+    return { body: live.text(page.id) };
+  });
   on('GET', '/api/notices', (c) => pages.notices(c.actor.user));
   on('POST', '/api/notices/read', (c) => { db.run('UPDATE notices SET read = 1 WHERE user_id = ?', c.actor.user.id); return { ok: true }; });
   on('GET', '/api/stream', (c) => {
