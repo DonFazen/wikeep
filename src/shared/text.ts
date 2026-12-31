@@ -23,7 +23,8 @@ function withoutCode(md: string): string {
 export interface PageLink { id?: string; title?: string }
 /** Finds links to other pages: [text](/p/id) and [[Page title]]. */
 export function pageLinks(md: string): PageLink[] {
-  const text = withoutCode(md);
+  // Hide code first so an example containing a comment opener cannot hide real links.
+  const text = withoutCode(md).replace(/<!--[\s\S]*?(?:-->|$)/g, ' ');
   const seen = new Set<string>();
   const out: PageLink[] = [];
   const add = (key: string, link: PageLink) => { if (!seen.has(key)) { seen.add(key); out.push(link); } };

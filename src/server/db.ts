@@ -255,6 +255,8 @@ export const MIGRATIONS = [
   `
   ALTER TABLE tokens ADD COLUMN expires_at INTEGER;
   `,
+  // Recheck stored links on pages that may have links inside HTML comments.
+  `INSERT OR IGNORE INTO to_index SELECT n FROM texts WHERE instr(body, '<!--') > 0;`,
 ];
 
 /** Which version of the data this program writes. */
