@@ -262,3 +262,19 @@ export const keep = {
   get<T>(key: string, fallback: T): T { try { const v = localStorage.getItem(`wk:${key}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
   set(key: string, value: unknown) { try { localStorage.setItem(`wk:${key}`, JSON.stringify(value)); } catch { /* private window */ } },
 };
+
+/** Comments that were not sent yet, one for each page and one for each thread, with the words they are about. Kept for each person, so nobody else in this browser finds them, and gone when they sign out. */
+interface Draft { text: string; quote: string }
+const draftsOf = () => `say:${state.me!.user.id}`;
+export const drafts = {
+  get(page: string, thread = ''): Draft { return keep.get<Record<string, Draft>>(draftsOf(), {})[`${page}/${thread}`] ?? { text: '', quote: '' }; },
+  set(page: string, thread = '', draft: Draft) {
+    const { [`${page}/${thread}`]: _, ...rest } = keep.get<Record<string, Draft>>(draftsOf(), {});
+    if (draft.text.trim()) rest[`${page}/${thread}`] = draft;
+    keep.set(draftsOf(), Object.fromEntries(Object.entries(rest).slice(-50)));
+  },
+};
+export async function signOut() {
+  await attempt(async () => { await api('/logout', { method: 'POST' }); keep.set(draftsOf(), {}); });
+  location.href = '/';
+}

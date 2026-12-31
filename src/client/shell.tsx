@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Bell, BookOpen, ChartNoAxesColumn, ChevronRight, FileText, FolderInput, HeartPulse, House, LayoutTemplate, ListTodo, LogOut, Lock, Ellipsis, Plus, Network, Search, Settings, Sparkles, Trash2, X } from 'lucide';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { LockMark } from './limits.tsx';
 import { Avatar, Check, Choice, Dialog, Emoji, Field, Form, Icon, IconButton, Mark, Menu, close, confirmThen, editable, open, px } from './ui.tsx';
 
@@ -193,7 +193,7 @@ export function Sidebar() {
         </div>
         <div class="side-foot">
           <a class="me" {...link('/settings')}><Avatar who={me.user} size={28} /><span>{me.user.name}</span></a>
-          <IconButton i={LogOut} label={t('Sign out')} onClick={async () => { await attempt(() => api('/logout', { method: 'POST' })); location.href = '/'; }} />
+          <IconButton i={LogOut} label={t('Sign out')} onClick={() => void signOut()} />
         </div>
       </nav>
     </>

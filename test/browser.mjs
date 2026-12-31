@@ -798,6 +798,56 @@ try {
     });
     assert.deepEqual(pages.sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })), [['Budget', 'Word one', 'red'], ['budget 2', 'Word two', 'blue'], ['Budget 3', 'Web page', ''], ['BUDGET 4', 'Markdown', '']]);
   });
+  await step('keeps a comment that was not sent yet', async () => {
+    const id = await make('Unsent', 'Some **words** to talk about');
+    const other = await make('Elsewhere', 'Text');
+    await olga.evaluate(async (page) => { for (const body of ['First thread', 'Second thread']) await fetch(`/api/pages/${page}/comments`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body }) }); }, id);
+    const box = olga.getByRole('textbox', { name: 'Comment' });
+    const thread = (text) => olga.locator('.thread', { hasText: text });
+    const panel = async (page = id) => { await olga.goto(`${base}/p/${page}`); await olga.getByRole('button', { name: /^Comments/ }).click(); await box.waitFor(); };
+    await olga.goto(`${base}/p/${id}`);
+    await olga.locator('.selectable .prose').getByText('words', { exact: true }).dblclick();
+    await olga.locator('.bubble.one').click();
+    const about = await olga.locator('.say blockquote').textContent();
+    await box.pressSequentially('Half a thought');
+    for (const [text, answer] of [['First thread', 'One'], ['Second thread', 'Two']]) {
+      await thread(text).getByRole('button', { name: 'Reply' }).click();
+      await thread(text).getByRole('textbox', { name: 'Reply' }).pressSequentially(answer);
+    }
+    const kept = async () => {
+      assert.equal(await box.inputValue(), 'Half a thought');
+      assert.equal(await olga.locator('.say blockquote').textContent(), about);
+      assert.equal(await thread('First thread').getByRole('textbox', { name: 'Reply' }).inputValue(), 'One');
+      assert.equal(await thread('Second thread').getByRole('textbox', { name: 'Reply' }).inputValue(), 'Two');
+    };
+    await olga.locator('.panel').getByRole('button', { name: 'Close' }).click();
+    await olga.getByRole('button', { name: /^Comments/ }).click();
+    await kept();
+    await panel(other);
+    assert.equal(await box.inputValue(), '', 'not on another page');
+    await panel();
+    await kept();
+    await shot(olga, 'comment-kept');
+    await olga.getByRole('button', { name: 'Remove quote' }).click();
+    assert.equal(await box.inputValue(), 'Half a thought', 'only the quote goes');
+    await thread('First thread').getByRole('textbox', { name: 'Reply' }).fill('');
+    await thread('Second thread').getByRole('button', { name: 'Reply' }).click();
+    await thread('Second thread').locator('.comment', { hasText: 'Two' }).waitFor();
+    await panel();
+    assert.equal(await box.inputValue(), 'Half a thought');
+    assert.equal(await olga.locator('.say blockquote').count(), 0);
+    assert.equal(await olga.getByRole('textbox', { name: 'Reply' }).count(), 0, 'an empty answer and a sent one are gone');
+    await box.press('ControlOrMeta+Enter');
+    await thread('Half a thought').waitFor();
+    await panel();
+    assert.equal(await box.inputValue(), '');
+    // A browser that allows no storage only forgets.
+    await olga.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('no'); }; Storage.prototype.getItem = () => { throw new Error('no'); }; });
+    await box.fill('No storage');
+    await box.press('ControlOrMeta+Enter');
+    await thread('No storage').waitFor();
+    assert.equal(await box.inputValue(), '');
+  });
   await step('chooses a person to mention with the keyboard', async () => {
     const id = await make('Mentions', 'Text');
     await olga.goto(`${base}/p/${id}`);
