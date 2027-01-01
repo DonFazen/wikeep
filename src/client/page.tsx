@@ -33,7 +33,7 @@ export function Prose({ body, links, filesFrom, pageLink, onMissing, onTask }: {
 }
 export function jump(hash: string, focus = false) {
   let id = hash; try { id = decodeURIComponent(hash); } catch { /* use as is */ }
-  const heading = document.getElementById(`s-${id}`);
+  const heading = document.getElementById(`s-${id}`) ?? document.querySelector<HTMLElement>(`[data-was="${CSS.escape(id)}"]`);
   if (!heading) return;
   if (focus) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   heading.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

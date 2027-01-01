@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
-import { Marked, type Tokens } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 import { blocks, msg, t, toClipboard } from './lib.ts';
-import { headingId, uniqueHeadingId } from '../shared/text.ts';
+import { headingId, headingIds } from '../shared/text.ts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -11,7 +11,7 @@ export interface RenderOptions { links?: Record<string, string | null>; filesFro
 
 /** Turns page text into safe HTML. Everything passes through a sanitizer at the end, whatever the page says. */
 export function render(md: string, opts: RenderOptions = {}): string {
-  const used = new Set<string>();
+  const ids = new Map<Token, { id: string; was?: string }>();
   const marked = new Marked({ gfm: true, breaks: true });
   marked.use({
     extensions: [
@@ -38,13 +38,10 @@ export function render(md: string, opts: RenderOptions = {}): string {
       },
     ],
     renderer: {
-      heading({ tokens, depth, text }: Tokens.Heading) {
-        const id = uniqueHeadingId(text || 'section', used);
-        
-        
-        
+      heading(heading: Tokens.Heading) {
+        const { tokens, depth } = heading, { id, was } = ids.get(heading)!;
         const inner = this.parser.parseInline(tokens);
-        return `<h${depth} id="s-${esc(id)}">${inner}<a class="anchor" href="#${esc(id)}" aria-label="${esc(t('Link to this heading'))}">#</a></h${depth}>`;
+        return `<h${depth} id="s-${esc(id)}"${was ? ` data-was="${esc(was)}"` : ''}>${inner}<a class="anchor" href="#${esc(id)}" aria-label="${esc(t('Link to this heading'))}">#</a></h${depth}>`;
       },
       code({ text, lang }: Tokens.Code) {
         const name = /^[\w+#.-]+/.exec(lang ?? '')?.[0] ?? '';
@@ -63,7 +60,10 @@ export function render(md: string, opts: RenderOptions = {}): string {
       },
     },
   });
-  const dirty = marked.parse(md, { async: false });
+  const tokens = marked.lexer(md), headings: Tokens.Heading[] = [];
+  marked.walkTokens(tokens, (x) => { if (x.type === 'heading') headings.push(x as Tokens.Heading); });
+  headingIds(headings).forEach((x, i) => ids.set(headings[i]!, x));
+  const dirty = marked.parser(tokens);
   const box: DocumentFragment = DOMPurify.sanitize(dirty, {
     RETURN_DOM_FRAGMENT: true, ADD_ATTR: ['target'],
     FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'dialog'],

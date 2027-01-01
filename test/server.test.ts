@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { marked, type Tokens } from 'marked';
 import WebSocket from 'ws';
 import { Db } from '../src/server/db.ts';
 import { Files, backup } from '../src/server/files.ts';
 import { merge } from '../src/server/pages.ts';
-import { freshness, headingId, pageLinks, snippet, uniqueHeadingId, setTask, smallestEdit } from '../src/shared/text.ts';
+import { freshness, headingId, headingIds, pageLinks, snippet, uniqueHeadingId, setTask, smallestEdit } from '../src/shared/text.ts';
 import { Typist, type Who, until, wiki } from './helpers.ts';
 
 type Wiki = Awaited<ReturnType<typeof wiki>>;
@@ -967,6 +968,26 @@ describe('small parts', () => {
     const used = new Set<string>();
     assert.deepEqual(['Step', 'Step', 'Step 1'].map((h) => uniqueHeadingId(h, used)), ['step', 'step-1', 'step-1-1']);
     assert.equal(headingId('Größe'.normalize('NFD')), headingId('Größe'), 'typed as one letter or as two');
+  });
+  it('leaves where a link leads out of the address of a heading, and keeps the old address', () => {
+    const ids = (md: string) => headingIds(marked.lexer(md).filter((x) => x.type === 'heading') as Tokens.Heading[]);
+    for (const [heading, id, was] of [
+      ['See [the plan](https://x.com/abc)', 'see-the-plan', 'see-the-planhttpsxcomabc'],
+      ['See **[the *plan*](https://x.com/abc "Plan")** now', 'see-the-plan-now', 'see-the-planhttpsxcomabc-plan-now'],
+      ['See [the plan][1]', 'see-the-plan', 'see-the-plan1'],
+      ['![Our logo](/files/a1.png) Brand', 'brand', 'our-logofilesa1png-brand'],
+      ['![Our logo](/files/a1.png)', 'section', 'our-logofilesa1png'],
+      ['[![Logo](/files/a1.png) Home](/p/abc)', 'home', 'logofilesa1png-homepabc'],
+      ['The `<div>` tag', 'the-div-tag', 'the-tag'],
+      ['About <https://x.com>', 'about-httpsxcom', 'about'],
+    ]) assert.deepEqual(ids(`## ${heading}\n\n[1]: https://x.com/abc`), [{ id, was }], heading);
+    for (const heading of ['Time off (paid)', 'Run `npm test` **now**', 'Our <em>values</em>', 'A &amp; B \\* C', 'snake_case and ~~old~~', 'Go to https://x.com/abc', '1 < 2 and 3 > 2', '❤️ किताब']) {
+      assert.deepEqual(ids(`## ${heading}`), [{ id: headingId(heading) }], heading);
+    }
+    // No heading takes an address that led to another one before.
+    assert.deepEqual(ids('## [Step](/a)\n\n## Step\n\n## [Step](/a)\n\n## [Step](/b)\n\n## [Stepa](/c)'), [
+      { id: 'step-1', was: 'stepa' }, { id: 'step' }, { id: 'step-2', was: 'stepa-1' }, { id: 'step-3', was: 'stepb' }, { id: 'stepa-2', was: 'stepac' },
+    ]);
   });
   it('finds the smallest edit, never cutting an emoji in half', () => {
     let seed = 7;
