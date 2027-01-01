@@ -23,6 +23,10 @@ Bodies and answers are JSON. An error has a plain sentence in `error` and a matc
 | Request | What it does |
 | --- | --- |
 | `GET /api/me` | Who you are, and the spaces you can open |
+| `GET /api/notices` | Your latest 50 notices on pages you can open. Looking at the list does not mark any as read |
+| `PATCH /api/notices/:id` | Mark one notice as read (`{"read":true}`) or unread (`{"read":false}`) |
+| `POST /api/pages/:page/notices/read` | Mark your notices about the page you opened as read; fetching a page for a preview does not do this |
+| `POST /api/notices/read` | Mark all your visible notices as read, including older ones |
 | `GET /api/search?q=words` | Finds pages. Add `space`, `tag` or `limit` |
 | `GET /api/spaces/:space/tree` | Every page in a space, with its parent |
 | `GET /api/pages/:page` | One page: its Markdown in `body`, tags, links, and when it was last checked |

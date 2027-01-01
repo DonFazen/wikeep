@@ -755,6 +755,33 @@ export class Pages {
       ON CONFLICT(comment_id, user_id) WHERE comment_id IS NOT NULL DO NOTHING`, userId, kind, pageId, actorId, Date.now(), commentId);
     if (changes) this.emit({ type: 'notices', user: userId });
   }
+  unreadNotices(user: User): number {
+    const can = this.access.filter(user);
+    return this.db.get<{ n: number }>(`SELECT count(*) n FROM notices n CROSS JOIN pages p ON p.id = n.page_id
+      WHERE n.user_id = ? AND n.read = 0 AND p.trashed_at IS NULL AND ${unindexed(can.sql)}`, user.id, ...can.args)!.n;
+  }
+  markNotice(actor: Actor, id: string, read: boolean) {
+    const can = this.access.filter(actor.user);
+    const n = this.db.get<{ read: number }>(`SELECT n.read FROM notices n JOIN pages p ON p.id = n.page_id
+      WHERE n.id = ? AND n.user_id = ? AND p.trashed_at IS NULL AND ${can.sql}`, id, actor.user.id, ...can.args);
+    if (!n) throw new Fail(404, 'This notice is no longer available.');
+    if (!!n.read === read) return;
+    this.db.run('UPDATE notices SET read = ? WHERE id = ? AND user_id = ?', read ? 1 : 0, id, actor.user.id);
+    this.emit({ type: 'notices', user: actor.user.id });
+  }
+  readNotices(actor: Actor, page?: string): boolean {
+    let changes: number | bigint;
+    if (page) {
+      this.access.page(actor, page);
+      changes = this.db.run('UPDATE notices SET read = 1 WHERE user_id = ? AND page_id = ? AND read = 0', actor.user.id, page).changes;
+    } else {
+      const can = this.access.filter(actor.user);
+      changes = this.db.run(`UPDATE notices SET read = 1 WHERE user_id = ? AND read = 0 AND EXISTS
+        (SELECT 1 FROM pages p WHERE p.id = notices.page_id AND p.trashed_at IS NULL AND ${can.sql})`, actor.user.id, ...can.args).changes;
+    }
+    if (changes) this.emit({ type: 'notices', user: actor.user.id });
+    return changes > 0;
+  }
   notices(user: User) {
     const can = this.access.filter(user);
     return this.db.all<any>(`SELECT n.id, n.kind, n.at, n.read, n.mailed, p.id page, p.title, p.icon, ${PERSON('n', 'actor_id')} who FROM notices n CROSS JOIN pages p ON p.id = n.page_id

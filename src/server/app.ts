@@ -247,7 +247,7 @@ export function createApp(db: Db, opts: Options) {
     return {
       team, version: opts.version, user: { ...a.user, disabled: undefined, ...mine(a.user.id), byPassword: a.way === 'password' || a.way === 'directory' }, base: baseUrl(c.req), maxUpload, ...look(), canAsk: !!db.json('ask', NO_ASK).model, canMail: mail.on,
       spaces: db.all<any>('SELECT id, name, icon, about, private, team_role FROM spaces ORDER BY position, name').filter((s) => levels.has(s.id)).map((s) => ({ id: s.id, name: s.name, icon: s.icon, about: s.about, private: !!s.private, teamRole: s.team_role, level: levels.get(s.id) })),
-      unread: db.get<{ c: number }>('SELECT count(*) c FROM notices WHERE user_id = ? AND read = 0', a.user.id)!.c, tasksDue: work.due(a.user),
+      unread: pages.unreadNotices(a.user), tasksDue: work.due(a.user),
       ...(mustTwoStep(a) ? { mustTwoStep: true, spaces: [], unread: 0, tasksDue: 0 } : {}),
       rules: { publicLinks: people.rules.publicLinks, canMakeSpaces: mayMakeSpaces(a), exports: people.rules.exports, trashDays: people.rules.trashDays },
     };
@@ -1071,7 +1071,14 @@ export function createApp(db: Db, opts: Options) {
     return { body: live.text(page.id) };
   });
   on('GET', '/api/notices', (c) => pages.notices(c.actor.user));
-  on('POST', '/api/notices/read', (c) => { db.run('UPDATE notices SET read = 1 WHERE user_id = ?', c.actor.user.id); return { ok: true }; });
+  on('PATCH', '/api/notices/:id', async (c) => {
+    const { read } = await json(c);
+    if (typeof read !== 'boolean') throw new Fail(400, 'Choose read or unread.');
+    pages.markNotice(c.actor, c.p[0]!, read);
+    return { ok: true };
+  });
+  on('POST', '/api/notices/read', (c) => { pages.readNotices(c.actor); return { ok: true }; });
+  on('POST', '/api/pages/:id/notices/read', (c) => ({ changed: pages.readNotices(c.actor, c.p[0]!) }));
   on('GET', '/api/stream', (c) => {
     full(c.actor);
     c.res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });

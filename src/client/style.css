@@ -190,6 +190,8 @@ a.row:hover, button.row:hover { background: var(--wash); }
 .row time { flex: none; }
 .row select { width: auto; }
 .row.unread strong::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 8px 2px 0; background: var(--ink); }
+.notice-link { display: flex; align-items: center; gap: 12px; min-width: min(100%, 14rem); color: inherit; text-decoration: none; }
+.notice-link:hover { background: var(--wash); }
 .row.off { opacity: .6; }
 
 /* main area */
