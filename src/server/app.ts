@@ -22,7 +22,7 @@ import { Readers } from './readers.ts';
 import { Scim } from './scim.ts';
 import { Network } from './network.ts';
 import { Tunnel } from './tunnel.ts';
-import { Work } from './work.ts';
+import { Work, knownZone } from './work.ts';
 import { Health } from './health.ts';
 import { Metrics } from './metrics.ts';
 import * as report from './report.ts';
@@ -220,7 +220,7 @@ export function createApp(db: Db, opts: Options) {
   const directory = () => db.json<Directory>('directory', NO_DIRECTORY);
   const ssoOnly = () => db.setting('ssoOnly') === '1' && signOn.list().length > 0;
   const outsideWays = () => ({ ways: signOn.list().map((p) => ({ id: p.id, name: p.name })), passwords: !ssoOnly(), directory: directory().on, canReset: mail.on });
-  const mine = (id: string) => { const u = db.get<any>("SELECT lang, email_notices, totp, password FROM users WHERE id = ?", id)!; return { lang: u.lang as string, emailNotices: !!u.email_notices, twoStep: !!u.totp, hasPassword: u.password !== 'none' }; };
+  const mine = (id: string) => { const u = db.get<any>("SELECT lang, zone, email_notices, totp, password FROM users WHERE id = ?", id)!; return { lang: u.lang as string, zone: u.zone as string, emailNotices: !!u.email_notices, twoStep: !!u.totp, hasPassword: u.password !== 'none' }; };
   const look = () => ({ plugins: plugins.active(), css: db.setting('css') ? sha(db.setting('css')!).slice(0, 8) : '' });
 
   // ---------- routes ----------
@@ -444,6 +444,7 @@ export function createApp(db: Db, opts: Options) {
     if (b.name !== undefined) db.run('UPDATE users SET name = ? WHERE id = ?', goodText(b.name, 'Your name', 60), me.id);
     if (b.color !== undefined) { if (!/^#[0-9a-f]{6}$/i.test(b.color)) throw new Fail(400, 'Choose a color.'); db.run('UPDATE users SET color = ? WHERE id = ?', b.color, me.id); }
     if (b.lang !== undefined) db.run('UPDATE users SET lang = ? WHERE id = ?', /^[a-z]{2}$/.test(b.lang) ? b.lang : '', me.id);
+    if (b.zone !== undefined) db.run('UPDATE users SET zone = ? WHERE id = ?', knownZone(b.zone) ? b.zone : '', me.id);
     if (b.emailNotices !== undefined) db.run('UPDATE users SET email_notices = ? WHERE id = ?', flag(b.emailNotices) ? 1 : 0, me.id);
     if (b.password !== undefined) {
       limit(`password:${me.id}`, 10);

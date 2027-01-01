@@ -1031,6 +1031,16 @@ try {
     const row = olga.locator('.row', { hasText: 'Book the van' });
     await row.waitFor();
     await shot(olga, 'tasks');
+    // The same task in two places that are 26 hours apart, and the number next to Tasks with it.
+    const day = (timeZone) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts().map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+    await send('/pages', { space, title: 'Across the world', body: `- [ ] Watch the sunrise @${user.name} ${day('Pacific/Kiritimati')}` });
+    for (const [timezoneId, late, number] of [['Pacific/Kiritimati', 'now', '2'], ['Etc/GMT+12', '', '1'], ['Pacific/Kiritimati', 'now', '2']]) {
+      const there = await person({ timezoneId, storageState: await olga.context().storageState() });
+      await there.goto(`${base}/tasks`);
+      await there.locator('.side-link[href="/tasks"] .badge', { hasText: new RegExp(`^${number}$`) }).waitFor();
+      assert.equal(await there.locator('.row', { hasText: 'Watch the sunrise' }).locator('time').getAttribute('class') ?? '', late);
+      await there.context().close();
+    }
     await row.getByRole('checkbox').click();
     await row.waitFor({ state: 'detached' });
     assert.match((await (await olga.request.get(`${base}/api/pages/${top}`)).json()).body, /^- \[x\] Book the van/);
