@@ -26,11 +26,36 @@ export function Prose({ body, links, filesFrom, pageLink, onMissing, onTask }: {
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (a.dataset.create !== undefined) { e.preventDefault(); onMissing?.(a.dataset.create); return; }
     const href = a.getAttribute('href') ?? '';
-    if (href.startsWith('#') && !href.startsWith('#pg-')) { e.preventDefault(); jump(href.slice(1)); history.replaceState(null, '', `${location.pathname}${location.search}${href}`); } else if (/^\/(p|s)\/[^?#]+/.test(href) && !href.includes('/files/')) { e.preventDefault(); go(href); }
+    if (href.startsWith('#') && !href.startsWith('#pg-')) { e.preventDefault(); followHeading(href); } else if (/^\/(p|s)\/[^?#]+/.test(href) && !href.includes('/files/')) { e.preventDefault(); go(href); }
   };
   return <div class="prose" ref={ref} onClick={click} />;
 }
-export function jump(hash: string) { let id = hash; try { id = decodeURIComponent(hash); } catch { /* use as is */ } document.getElementById(`s-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+export function jump(hash: string, focus = false) {
+  let id = hash; try { id = decodeURIComponent(hash); } catch { /* use as is */ }
+  const heading = document.getElementById(`s-${id}`);
+  if (!heading) return;
+  if (focus) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  heading.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+function followHeading(href: string) { history.replaceState(null, '', href); jump(href.slice(1), true); }
+
+export function Outline({ body }: { body: string }) {
+  const heads = useMemo(() => {
+    const template = document.createElement('template');
+    template.innerHTML = render(body);
+    return [...template.content.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.id.startsWith('s-')).map((h) => {
+      h.querySelector('.anchor')?.remove();
+      return { id: h.id.slice(2), text: h.textContent ?? '', level: Number(h.tagName[1]) };
+    });
+  }, [body]);
+  if (heads.length < 2) return null;
+  const top = Math.min(...heads.map((h) => h.level));
+  return <nav class="outline" aria-label={t('On this page')}><h2>{t('On this page')}</h2>{heads.map((h) => <a key={h.id} href={`#${h.id}`} style={{ paddingLeft: px((h.level - top) * 12) }} onClick={(e) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); followHeading(e.currentTarget.hash);
+  }}>{h.text}</a>)}</nav>;
+}
 
 type Panel = '' | 'comments' | 'history' | 'suggestions';
 
@@ -243,12 +268,6 @@ function Selectable({ children, onQuote }: { children: any; onQuote: (q: string)
 // ---------- the slip: who has checked this page, and when ----------
 const EVERY = (): [string, string][] => ([['', t('No schedule')], ['7', t('Every week')], ['30', t('Every month')], ['90', t('Every 3 months')], ['180', t('Every 6 months')], ['365', t('Every year')]]);
 function Rail({ page, editing, change }: { page: Page; editing: boolean; change: (b: object) => Promise<unknown> }) {
-  const heads = useMemo(() => {
-    const el = document.createElement('div');
-    el.innerHTML = render(page.body);
-    return [...el.querySelectorAll('h1, h2, h3')].map((h) => { h.querySelector('.anchor')?.remove(); return { id: h.id.slice(2), text: h.textContent ?? '', level: Number(h.tagName[1]) }; });
-  }, [page.body]);
-  const top = Math.min(...heads.map((h) => h.level));
   const say = page.fresh.state === 'due' ? t('Needs a check') : page.fresh.state === 'soon' ? t('Check due soon') : page.fresh.state === 'ok' ? t('Checked and correct') : page.checkedAt ? t('Checked') : t('Not checked yet');
   return (
     <aside class="rail">
@@ -262,7 +281,7 @@ function Rail({ page, editing, change }: { page: Page; editing: boolean; change:
           <button type="button" class="link" onClick={() => open(<Schedule page={page} change={change} />)}>{t('Set up checks')}</button>
         </div>}
       </section>
-      {!editing && heads.length > 1 && <nav class="outline" aria-label={t('On this page')}><h2>{t('On this page')}</h2>{heads.map((h) => <a key={h.id} href={`#${h.id}`} style={{ paddingLeft: px((h.level - top) * 12) }} onClick={(e) => { e.preventDefault(); jump(h.id); }}>{h.text}</a>)}</nav>}
+      {!editing && <Outline body={page.body} />}
       {page.linkedFrom.length > 0 && <section class="linked"><h2>{t('Pages that link here')}</h2>{page.linkedFrom.map((l) => <a key={l.id} {...link(pagePath(l))}><Emoji icon={l.icon} fallback={<Icon i={FileText} size={14} />} />{l.title}</a>)}</section>}
     </aside>
   );
