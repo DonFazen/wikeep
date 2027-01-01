@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import WebSocket from 'ws';
 import { Db } from '../src/server/db.ts';
-import { backup } from '../src/server/files.ts';
+import { Files, backup } from '../src/server/files.ts';
 import { merge } from '../src/server/pages.ts';
 import { freshness, headingId, pageLinks, snippet, uniqueHeadingId, setTask, smallestEdit } from '../src/shared/text.ts';
 import { Typist, type Who, until, wiki } from './helpers.ts';
@@ -476,6 +477,48 @@ describe('files, public links, import and export', () => {
     assert.match(h.headers.get('content-disposition')!, /^attachment/);
     assert.equal(h.headers.get('x-content-type-options'), 'nosniff');
     assert.equal((await upload(p, 'big.bin', new Uint8Array(1_100_000))).status, 413);
+  });
+  it('sends the part of a file that a player asks for', async () => {
+    const p = await w.page(w.owner);
+    const f = await (await upload(p, 'talk.mp4', '0123456789')).json();
+    const share = (await w.owner.post(`/pages/${p}/shares`, {})).data.link.split('/').pop();
+    const ask = async (headers: Record<string, string> = {}, init: RequestInit = {}, who: Who = w.owner, url = f.url) => {
+      const r = await who.raw(url, { ...init, headers });
+      return [r.status, await r.text(), r.headers.get('content-range'), r.headers.get('content-length')];
+    };
+    const whole = [200, '0123456789', null, '10'];
+    assert.deepEqual(await ask({ range: 'bytes=2-4' }), [206, '234', 'bytes 2-4/10', '3']);
+    assert.deepEqual(await ask({ range: 'bytes=5-' }), [206, '56789', 'bytes 5-9/10', '5']);
+    assert.deepEqual(await ask({ range: 'bytes=-3' }), [206, '789', 'bytes 7-9/10', '3']);
+    assert.deepEqual(await ask({ range: 'bytes=8-99' }), [206, '89', 'bytes 8-9/10', '2']);
+    assert.deepEqual(await ask({ range: 'bytes=-99' }), [206, '0123456789', 'bytes 0-9/10', '10']);
+    assert.deepEqual(await ask({ range: 'bytes=0-0' }), [206, '0', 'bytes 0-0/10', '1']);
+    for (const range of ['bytes=10-', 'bytes=20-30', 'bytes=-0']) assert.deepEqual((await ask({ range })).slice(0, 3), [416, '', 'bytes */10'], range);
+    assert.deepEqual(await ask(), whole);
+    for (const range of ['bytes=4-2', 'bytes=0-1,3-4', 'bytes=-', 'lines=1-2', 'bytes=a-b']) assert.deepEqual(await ask({ range }), whole, range);
+    assert.deepEqual(await ask({ range: 'bytes=2-4', 'if-range': `"${f.id}"` }), [206, '234', 'bytes 2-4/10', '3']);
+    assert.deepEqual(await ask({ range: 'bytes=2-4', 'if-range': '"older"' }), whole);
+    assert.deepEqual(await ask({ range: 'bytes=2-4' }, { method: 'HEAD' }), [200, '', null, '10']);
+    assert.deepEqual(await ask({ range: 'bytes=2-4' }, {}, w.nobody, `/s/${share}${f.url}`), [206, '234', 'bytes 2-4/10', '3']);
+    assert.deepEqual(await ask({}, {}, w.nobody, `/s/${share}${f.url}`), whole);
+  });
+  it('closes the file when a download is cancelled', async (t) => {
+    const big = await wiki(); // room for a file that does not fit in the buffers of a connection
+    try {
+      const f = await (await big.owner.raw(`/api/pages/${await big.page(big.owner)}/files?name=talk.mp4`, { method: 'POST', body: new Uint8Array(20_000_000) })).json();
+      const open = t.mock.method(Files.prototype, 'open');
+      for (const range of [undefined, 'bytes=5-']) {
+        await new Promise<void>((done, fail) => {
+          const r = get(big.base + f.url, { headers: { cookie: big.owner.cookie, ...(range && { range }) } }, (res) => { res.once('data', () => { res.destroy(); done(); }); });
+          r.on('error', fail);
+        });
+        const file = open.mock.calls.at(-1)!.result!;
+        await until(() => file.closed, 'the file to close');
+        assert.ok(file.bytesRead < 20_000_000 - 5, 'stopped early');
+      }
+      assert.equal(open.mock.callCount(), 2);
+      assert.equal((await (await big.owner.raw(f.url)).arrayBuffer()).byteLength, 20_000_000, 'the next download is whole');
+    } finally { await big.stop(); }
   });
   it('shares exactly what was shared', async () => {
     const top = await w.page(w.owner, { title: 'Public', body: 'hello world' });

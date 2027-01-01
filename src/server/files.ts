@@ -15,6 +15,15 @@ const TYPES: Record<string, string> = {
 };
 const cleanName = (n: string) => n.normalize('NFC').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[-.\s]+|[.\s]+$/g, '').slice(0, 120) || 'file';
 
+/** Reads a Range header, which players send to jump to a point. Null means the whole file: no header, or one that asks for several parts or that we cannot read. */
+export function byteRange(header: string | undefined, size: number): { start: number; end: number } | 'outside' | null {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? '');
+  if (!m || (!m[1] && !m[2]) || (m[1] && m[2] && Number(m[1]) > Number(m[2]))) return null;
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])); // "-3" is the last three bytes
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return start < size ? { start, end } : 'outside';
+}
+
 /** Uploaded files. Kept on disk by id, so a file name from a visitor never becomes a path. */
 export class Files {
   constructor(private db: Db, private access: Access) {}
@@ -62,7 +71,8 @@ export class Files {
     return { id, name: safe, url: `/files/${id}/${encodeURIComponent(safe)}` };
   }
   info(id: string) { return this.db.get<{ id: string; page_id: string; name: string; type: string; size: number }>('SELECT id, page_id, name, type, size FROM files WHERE id = ?', id); }
-  open(id: string) { return createReadStream(this.path(id)); }
+  /** The whole file, or only the bytes from start to end. Both are included. */
+  open(id: string, part?: { start: number; end: number }) { return createReadStream(this.path(id), part); }
   exists(id: string) { return existsSync(this.path(id)); }
   remove(ids: string[]) { for (const id of ids) rmSync(this.path(id), { force: true }); }
 
