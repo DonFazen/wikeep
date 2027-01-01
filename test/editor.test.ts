@@ -48,4 +48,5 @@ it('leaves an ordinary paste alone', () => {
   assert.equal(spreadsheetTable('one\trow only'), null);
   assert.equal(spreadsheetTable('A\tB\nno tabs on this line'), null);
   assert.equal(spreadsheetTable(''), null);
+  assert.equal(spreadsheetTable('\tif (x) {\n\t\treturn;\n\t}'), null);
 });

@@ -264,12 +264,12 @@ export function createEditor(parent: HTMLElement, live: LiveDoc, pageId: string,
     EditorView.domEventHandlers({
       paste(e, view) {
         const files = [...(e.clipboardData?.files ?? [])];
-        if (files.length) { e.preventDefault(); void uploadInto(view, pageId, files); return true; }
         const raw = e.clipboardData?.getData('text/plain') ?? '';
         const text = raw.trim();
         const { from, to } = view.state.selection.main;
         if (from !== to && /^https?:\/\/\S+$/.test(text)) { e.preventDefault(); view.dispatch({ changes: { from, to, insert: `[${view.state.sliceDoc(from, to)}](${text})` } }); return true; }
         const table = spreadsheetTable(raw);
+        if (files.length && !table) { e.preventDefault(); void uploadInto(view, pageId, files); return true; }
         if (table) {
           let inCode = false;
           for (let n: any = syntaxTree(view.state).resolveInner(from, -1); n; n = n.parent) if (['CodeText', 'FencedCode', 'CodeBlock', 'InlineCode'].includes(n.name)) inCode = true;

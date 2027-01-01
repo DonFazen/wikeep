@@ -6,6 +6,7 @@ export function spreadsheetTable(text: string): string | null {
   if (lines.length < 2) return null;
   const rows = lines.map((line) => line.split('\t'));
   if (rows.some((row) => row.length < 2)) return null;
+  if (rows.every((row) => !row[0]!.trim())) return null; // lines of code that start with a tab
   const width = Math.max(...rows.map((row) => row.length));
   const cell = (value: string) => value.trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
   const row = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cell(cells[i] ?? '')).join(' | ')} |`;
