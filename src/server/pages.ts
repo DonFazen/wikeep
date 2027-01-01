@@ -14,6 +14,7 @@ export type Event =
   | { type: 'spaces' }
   | { type: 'notices'; user: string };
 
+interface Linking { id: string; title: string; icon: string }
 export interface TreeNode { id: string; parent: string | null; at: number; title: string; icon: string; fresh: Fresh; template: boolean; closed: 0 | 1 | 2 }
 type Whole = { made: number; nodes: TreeNode[]; guards: Map<string, string>; ready?: Ready };
 /** An answer that was already made for someone else. */
@@ -155,25 +156,39 @@ export class Pages {
   private linkedFrom(actor: Actor, page: PageRow) {
     const [can, x] = [this.access.filter(actor.user), this.access.filter(actor.user, 1, 'x')];
     // [[C# guide]] belongs to the page with that title. Only when there is none, it belongs to the page "C".
-    return this.db.all<any>(`SELECT p.id, p.title, p.icon FROM (SELECT from_id FROM links WHERE to_id = ? UNION SELECT from_id FROM links WHERE to_id IS NULL AND whole = ? COLLATE NOCASE
-        UNION SELECT k.from_id FROM links k WHERE k.to_id IS NULL AND k.to_title = ? COLLATE NOCASE AND (k.whole IS NULL OR NOT EXISTS (SELECT 1 FROM pages x WHERE x.title = k.whole COLLATE NOCASE AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}))) l CROSS JOIN pages p ON p.id = l.from_id
-      WHERE p.id <> ? AND p.trashed_at IS NULL AND ${can.sql} ORDER BY p.title LIMIT 50`, page.id, page.title, page.title, ...x.args, page.id, ...can.args);
+    const now = this.db.all<Linking>(`SELECT p.id, p.title, p.icon FROM (SELECT from_id FROM links WHERE to_id = ? UNION SELECT from_id FROM links WHERE to_id IS NULL AND whole = ? COLLATE NOCASE
+        UNION SELECT k.from_id FROM links k WHERE k.to_id IS NULL AND k.to_title = ? COLLATE NOCASE AND (k.whole IS NULL OR NOT EXISTS (SELECT 1 FROM pages x WHERE x.title = k.whole COLLATE NOCASE AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')})
+          AND NOT EXISTS (SELECT 1 FROM old_titles o CROSS JOIN pages x ON x.id = o.page_id WHERE o.title = k.whole AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}))) l CROSS JOIN pages p ON p.id = l.from_id
+      WHERE p.id <> ? AND p.trashed_at IS NULL AND ${can.sql} ORDER BY p.title LIMIT 50`, page.id, page.title, page.title, ...x.args, ...x.args, page.id, ...can.args);
+    // A link with an old title counts when it still leads here, and not to another page that has that title now.
+    const old = this.db.all<Linking & { space: string; wanted: string; whole: string | null }>(`SELECT DISTINCT p.id, p.title, p.icon, p.space_id space, k.to_title wanted, k.whole FROM old_titles o CROSS JOIN links k ON k.to_id IS NULL AND (k.to_title = o.title COLLATE NOCASE OR k.whole = o.title COLLATE NOCASE) CROSS JOIN pages p ON p.id = k.from_id
+      WHERE o.page_id = ? AND p.id <> ? AND p.trashed_at IS NULL AND ${unindexed(can.sql)} ORDER BY p.title LIMIT 500`, page.id, page.id, ...can.args)
+      .filter((l) => this.leads(actor, l.space, { title: l.wanted, whole: l.whole ?? undefined })?.id === page.id);
+    return [...new Map([...now, ...old].map((l) => [l.id, { id: l.id, title: l.title, icon: l.icon }])).values()].sort((a, b) => (a.title < b.title ? -1 : 1)).slice(0, 50);
   }
 
   /** Where each [[Page title]] in this page leads, for this reader. */
   private wikiLinks(actor: Actor, space: string, body: string): Record<string, string | null> {
     const out: Record<string, string | null> = {};
     if (body.includes('[[')) for (const l of pageLinks(body)) {
-      const whole = l.whole && this.byTitle(actor, l.whole, space);
-      if (whole) out[l.whole!.toLowerCase()] = whole.id;
-      else if (l.title) out[l.title.toLowerCase()] = this.byTitle(actor, l.title, space)?.id ?? null;
+      const to = this.leads(actor, space, l);
+      if (to?.whole) out[l.whole!.toLowerCase()] = to.id;
+      else if (l.title) out[l.title.toLowerCase()] = to?.id ?? null;
     }
     return out;
   }
+  private leads(actor: Actor, space: string, l: { title?: string; whole?: string }): { id: string; whole: boolean } | undefined {
+    const whole = l.whole && this.byTitle(actor, l.whole, space);
+    const to = whole || (l.title && this.byTitle(actor, l.title, space));
+    return to ? { id: to.id, whole: !!whole } : undefined;
+  }
 
-  byTitle(actor: Actor, title: string, preferSpace = ''): { id: string; title: string } | undefined {
+  /** The page with this title. In each space, a page that has the title now comes before one that had it earlier, and the last one that had it before the others. */
+  private byTitle(actor: Actor, title: string, space: string): { id: string } | undefined {
     const can = this.access.filter(actor.user);
-    return this.db.get<any>(`SELECT p.id, p.title FROM pages p WHERE p.title = ? COLLATE NOCASE AND p.trashed_at IS NULL AND ${unindexed(can.sql)} ORDER BY p.space_id = ? DESC, p.n LIMIT 1`, title, ...can.args, preferSpace);
+    const may = `p.trashed_at IS NULL AND ${unindexed(can.sql)}`;
+    return this.db.get<{ id: string }>(`SELECT id FROM (SELECT p.id, p.space_id, 0 old, p.n k FROM pages p WHERE p.title = ? COLLATE NOCASE AND ${may}
+      UNION ALL SELECT p.id, p.space_id, 1, -o.at FROM old_titles o CROSS JOIN pages p ON p.id = o.page_id WHERE o.title = ? AND ${may}) ORDER BY space_id = ? DESC, old, k LIMIT 1`, title, ...can.args, title, ...can.args, space);
   }
 
   search(actor: Actor, q: string, opts: { space?: string; tag?: string; limit?: number } = {}) {
@@ -200,7 +215,8 @@ export class Pages {
   map(actor: Actor, spaceId: string) {
     const pages = this.tree(actor, spaceId).slice(0, 1500).map((p) => ({ id: p.id, title: p.title, icon: p.icon, parent: p.parent }));
     const here = new Set(pages.map((p) => p.id));
-    const links = this.db.all<any>(`SELECT DISTINCT l.from_id a, coalesce(l.to_id, w.id, t.id) b FROM pages p CROSS JOIN links l ON l.from_id = p.id
+    const old = (name: string) => `(SELECT x.id FROM old_titles o CROSS JOIN pages x ON x.id = o.page_id WHERE l.to_id IS NULL AND o.title = l.${name} AND x.space_id = p.space_id AND x.trashed_at IS NULL ORDER BY o.at DESC LIMIT 1)`;
+    const links = this.db.all<any>(`SELECT DISTINCT l.from_id a, coalesce(l.to_id, w.id, ${old('whole')}, t.id, ${old('to_title')}) b FROM pages p CROSS JOIN links l ON l.from_id = p.id
       LEFT JOIN pages w ON l.to_id IS NULL AND w.title = l.whole COLLATE NOCASE AND +w.space_id = p.space_id AND w.trashed_at IS NULL
       LEFT JOIN pages t ON l.to_id IS NULL AND t.title = l.to_title COLLATE NOCASE AND +t.space_id = p.space_id AND t.trashed_at IS NULL
       WHERE p.space_id = ? AND p.trashed_at IS NULL`, spaceId).filter((l) => l.b);
@@ -256,8 +272,9 @@ export class Pages {
         UNION ALL
         SELECT l.from_id, 'a deleted page' FROM gone g CROSS JOIN links l ON l.to_id = g.id
         UNION ALL
-        SELECT l.from_id, l.to_title FROM links l WHERE l.to_id IS NULL AND l.to_title <> '' AND NOT EXISTS (SELECT 1 FROM pages x WHERE x.title COLLATE NOCASE IN (l.to_title, l.whole) AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}) GROUP BY l.from_id, l.to_title COLLATE NOCASE
-      ) m CROSS JOIN pages p ON p.id = m.from_id JOIN spaces s ON s.id = p.space_id WHERE p.trashed_at IS NULL AND ${unindexed(from.sql)} GROUP BY p.id ORDER BY p.title LIMIT 100`, ...to.args, ...x.args, ...from.args)
+        SELECT l.from_id, l.to_title FROM links l WHERE l.to_id IS NULL AND l.to_title <> '' AND NOT EXISTS (SELECT 1 FROM pages x WHERE x.title COLLATE NOCASE IN (l.to_title, l.whole) AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')})
+          AND NOT EXISTS (SELECT 1 FROM old_titles o CROSS JOIN pages x ON x.id = o.page_id WHERE o.title IN (l.to_title, l.whole) AND x.trashed_at IS NULL AND ${unindexed(x.sql, 'x')}) GROUP BY l.from_id, l.to_title COLLATE NOCASE
+      ) m CROSS JOIN pages p ON p.id = m.from_id JOIN spaces s ON s.id = p.space_id WHERE p.trashed_at IS NULL AND ${unindexed(from.sql)} GROUP BY p.id ORDER BY p.title LIMIT 100`, ...to.args, ...x.args, ...x.args, ...from.args)
       .map((b) => ({ ...b, missing: JSON.parse(b.missing) as string[] }));
   }
 
@@ -329,7 +346,7 @@ export class Pages {
     const page = this.db.get<{ title: string; space_id: string; guard: string | null; lock: string | null }>('SELECT title, space_id, guard, lock FROM pages WHERE id = ?', id);
     if (!page) return;
     this.db.run('UPDATE pages SET updated_at = ?, updated_by = ?, updated_via = ? WHERE id = ?', now, by.userId, by.via, id);
-    if (opts.title !== undefined) this.db.run('UPDATE pages SET title = ? WHERE id = ?', opts.title, id);
+    if (opts.title !== undefined && opts.title !== page.title) this.rename(id, opts.title, now);
     const fresh = this.remember(id, opts.title ?? page.title, body, by, opts, now);
     if (opts.typing || by.via === 'import') this.finder.soon(); else this.finder.now(id);
     this.emit({ type: 'page', page: id });
@@ -338,6 +355,12 @@ export class Pages {
       const waiting = this.db.get("SELECT 1 FROM notices WHERE user_id = ? AND page_id = ? AND kind = 'changed' AND read = 0", f.user_id, id);
       if (!waiting && this.canOpen(f.user_id, page)) this.tell(f.user_id, 'changed', id, by.userId);
     }
+  }
+
+  /** Keeps the title a page had, so links with it still open the page. The title is saved at every pause in typing, so one that was given just now is half a title. */
+  private rename(id: string, title: string, now: number) {
+    this.db.run("INSERT INTO old_titles SELECT title, id, ? FROM pages WHERE id = ? AND title <> 'Untitled' AND named_at < ? ON CONFLICT DO UPDATE SET at = excluded.at", now, id, now - 10_000);
+    this.db.run('UPDATE pages SET title = ?, named_at = ? WHERE id = ?', title, now, id);
   }
 
   /** Adds to the history. People typing at the same time share one entry with all their names on it, instead of one for every change of hands. */
@@ -368,7 +391,8 @@ export class Pages {
         const title = cleanTitle(input.title);
         if (title !== p.title) {
           const now = Date.now();
-          this.db.run('UPDATE pages SET title = ?, updated_at = ?, updated_by = ?, updated_via = ? WHERE id = ?', title, now, actor.user.id, actor.via, id);
+          this.rename(id, title, now);
+          this.db.run('UPDATE pages SET updated_at = ?, updated_by = ?, updated_via = ? WHERE id = ?', now, actor.user.id, actor.via, id);
           this.remember(id, title, this.live.text(id), { userId: actor.user.id, via: actor.via }, { newRevision: false, note: '' }, now);
           if (actor.via !== 'import') this.finder.now(id);
         }
