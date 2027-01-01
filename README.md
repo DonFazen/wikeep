@@ -172,7 +172,7 @@ Ideas, bug reports and changes are welcome. Start with [CONTRIBUTING.md](CONTRIB
 MIT license. It includes other people's open-source work, credited in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 <!-- CONTRIBUTORS:START -->
-<h2>Contributors <a href="https://github.com/uniqueopensource/wikeep/graphs/contributors"><img src=".github/contributors/count.svg" alt="21" height="20" align="top"/></a></h2>
+<h2>Contributors <a href="https://github.com/uniqueopensource/wikeep/graphs/contributors"><img src=".github/contributors/count.svg" alt="22" height="20" align="top"/></a></h2>
 <p>
   <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src=".github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
   <a href="https://github.com/A2-37" title="A2-37"><img src=".github/contributors/a2-37.svg" width="40" height="40" alt="A2-37"/></a>
@@ -188,6 +188,7 @@ MIT license. It includes other people's open-source work, credited in [THIRD-PAR
   <a href="https://github.com/Enrilefty" title="Enrilefty"><img src=".github/contributors/enrilefty.svg" width="40" height="40" alt="Enrilefty"/></a>
   <a href="https://github.com/ThiccTapeman" title="ThiccTapeman"><img src=".github/contributors/thicctapeman.svg" width="40" height="40" alt="ThiccTapeman"/></a>
   <a href="https://github.com/adityasingh09686" title="adityasingh09686"><img src=".github/contributors/adityasingh09686.svg" width="40" height="40" alt="adityasingh09686"/></a>
+  <a href="https://github.com/DonFazen" title="DonFazen"><img src=".github/contributors/donfazen.svg" width="40" height="40" alt="DonFazen"/></a>
   <a href="https://github.com/GodBoii" title="GodBoii"><img src=".github/contributors/godboii.svg" width="40" height="40" alt="GodBoii"/></a>
   <a href="https://github.com/Nitjsefnie" title="Nitjsefnie"><img src=".github/contributors/nitjsefnie.svg" width="40" height="40" alt="Nitjsefnie"/></a>
   <a href="https://github.com/Phoenix0531-sudo" title="Phoenix0531-sudo"><img src=".github/contributors/phoenix0531-sudo.svg" width="40" height="40" alt="Phoenix0531-sudo"/></a>
