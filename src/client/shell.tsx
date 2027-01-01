@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Bell, BookOpen, ChartNoAxesColumn, ChevronRight, FileText, FolderInput, HeartPulse, House, LayoutTemplate, ListTodo, LogOut, Lock, Ellipsis, Plus, Network, Search, Settings, Sparkles, Trash2, X } from 'lucide';
+import { ArrowDown, ArrowUp, Bell, BookOpen, ChartNoAxesColumn, ChevronRight, FileText, FolderInput, HeartPulse, House, LayoutTemplate, ListTodo, LogOut, Lock, Ellipsis, Plus, Network, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { LockMark } from './limits.tsx';
@@ -190,6 +190,26 @@ export function newSpace() {
     </Dialog>);
 }
 
+function Starred({ current }: { current: string }) {
+  const version = use((s) => s.version.starred ?? 0);
+  const { data } = useLoad(() => api<{ starred: { id: string; title: string; icon: string }[] }>('/home'), [version]);
+  const isOpen = !opened.has('starred'); // starts open, so this remembers when it is closed
+  if (!data?.starred.length) return null;
+  return (
+    <section class="space" aria-label={t('Starred')}>
+      <div class="space-head">
+        <button type="button" class="space-name" aria-expanded={isOpen} onClick={() => openBranch('starred', isOpen)}><Icon i={Star} size={16} /><span>{t('Starred')}</span></button>
+      </div>
+      {isOpen && <ul role="group">{data.starred.map((p) => (
+        <li key={p.id}><div class={`leaf ${current === p.id ? 'current' : ''}`} style={{ paddingLeft: px(6) }}>
+          <span class="twist none" />
+          <a {...link(pagePath(p))} aria-current={current === p.id ? 'page' : undefined}><Emoji icon={p.icon} fallback={<Icon i={FileText} size={15} />} /><span class="name">{p.title}</span></a>
+        </div></li>
+      ))}</ul>}
+    </section>
+  );
+}
+
 export function Sidebar() {
   const me = use((s) => s.me)!;
   const path = use((s) => s.path);
@@ -212,6 +232,7 @@ export function Sidebar() {
         {me.canAsk && <a class={`side-link ${path.startsWith('/ask') ? 'current' : ''}`} {...link('/ask')}><Icon i={Sparkles} size={17} />{t('Ask')}</a>}
         <a class={`side-link ${path === '/notices' ? 'current' : ''}`} {...link('/notices')}><Icon i={Bell} size={17} />{t('Notices')}{me.unread > 0 && <span class="badge">{me.unread}</span>}</a>
         <div class="trees">
+          <Starred current={current} />
           {me.spaces.map((s) => <SpaceTree key={s.id} s={s} current={current} />)}
           {me.rules.canMakeSpaces && <button type="button" class="side-link quiet" onClick={newSpace}><Icon i={Plus} size={16} />{t('New space')}</button>}
         </div>

@@ -81,7 +81,7 @@ function Loaded({ page }: { page: Page }) {
           {editing && <span class={`status ${status}`} role="status">{saying[status]}</span>}
           {!page.trashedAt && <>
             {page.closed > 0 && <IconButton i={Lock} label={closedLabel(page.closed)} onClick={() => openLimits(page)} />}
-            <IconButton i={Star} label={page.starred ? t('Remove star') : t('Star')} on={page.starred} onClick={async () => { await attempt(() => api(`/pages/${page.id}/star`, { method: 'PUT', body: { on: !page.starred } })); bump(`page:${page.id}`); }} />
+            <IconButton i={Star} label={page.starred ? t('Remove star') : t('Star')} on={page.starred} onClick={async () => { await attempt(() => api(`/pages/${page.id}/star`, { method: 'PUT', body: { on: !page.starred } })); bump(`page:${page.id}`); bump('starred'); }} />
             <IconButton i={MessageSquare} label={t('Comments')} badge={page.openComments} on={panel === 'comments'} onClick={() => setPanel(panel === 'comments' ? '' : 'comments')} />
             <IconButton i={History} label={t('History')} on={panel === 'history'} onClick={() => setPanel(panel === 'history' ? '' : 'history')} />
             {page.canEdit && <IconButton i={Share2} label={t('Share')} onClick={() => open(<Share page={page} />)} />}
