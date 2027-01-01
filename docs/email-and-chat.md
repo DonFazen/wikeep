@@ -4,7 +4,7 @@
 
 An admin sets this up in **Settings → Wiki** with any mail service that offers SMTP. **Send me a test** shows whether it works.
 
-Email is used for invites, for setting a new password, and for notices a person has not seen inside the wiki after a few minutes. Several notices are put in one email. Each person can turn notices off in **Settings → You**.
+Email is used for invites, for setting a new password, and for notices a person has not seen inside the wiki after a few minutes. Several notices are put in one email. Each person can turn notices off in **Settings → You**. If an email with notices cannot be sent, Wikeep tries again five more times, waiting longer each time. **Settings → Health** shows what is wrong.
 
 ## Chat apps
 
