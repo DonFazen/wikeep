@@ -1,6 +1,6 @@
 import { AtSign, ClipboardCheck, Crown, Download, Ellipsis, FileText, Import, KeyRound, Link2Off, LogOut, Menu as MenuIcon, Star, UserMinus, UserX, Users } from 'lucide';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { type Me, type Person, LANGUAGES, ago, api, attempt, count, day, exact, go, keep, loadMe, loadPlugins, loadTree, pagePath, set, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Me, type Person, LANGUAGES, ago, api, attempt, count, day, exact, go, keep, loadMe, loadPlugins, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { Prose, type Suggestion, SuggestionCard } from './page.tsx';
 import { askTemplate, link, newPage, newSpace } from './shell.tsx';
 import { AutomaticAccounts, AwaySettings, Devices, LeftSpaces, MyData, RulesSettings } from './account.tsx';
@@ -180,7 +180,7 @@ export function MustTwoStep({ me }: { me: Me }) {
     <Door title={t('One more step')}>
       <p>{tx('{0} asks everyone for a code from their phone as well as a password. It takes a minute to set up.', me.team)}</p>
       <TwoStep me={me} alone />
-      <button type="button" class="link" onClick={async () => { await attempt(() => api('/logout', { method: 'POST' })); location.href = '/'; }}>{t('Sign out')}</button>
+      <button type="button" class="link" onClick={() => void signOut()}>{t('Sign out')}</button>
     </Door>
   );
 }
