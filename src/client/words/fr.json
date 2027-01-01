@@ -793,6 +793,7 @@
  "The page is back to that version": "La page est revenue à cette version",
  "The same part of this page has changed since the suggestion was made. Copy what you need from the suggestion, then decline it.": "Le même passage de la page a changé depuis la proposition. Copiez ce qu’il vous faut, puis refusez-la.",
  "The server cannot save this right now. Its disk may be full.": "Le serveur ne peut pas enregistrer cela pour le moment. Son disque est peut-être plein.",
+ "The title changed from “{0}” to “{1}”.": "Le titre est passé de « {0} » à « {1} ».",
  "The tool using it loses access straight away.": "L’outil qui l’utilise perd l’accès aussitôt.",
  "The trash is empty.": "La corbeille est vide.",
  "The upload stopped halfway. Try again.": "L’envoi s’est arrêté en cours de route. Réessayez.",

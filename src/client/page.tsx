@@ -492,6 +492,7 @@ function Versions({ page }: { page: Page }) {
         <Dialog title={`${writers(v)}, ${exact(v.at)}`} wide>
           {error && <p class="error">{error.message}</p>}
           {v.note && <p>{v.note}</p>}
+          {d && d.title !== d.titleBefore && <p>{t('The title changed from “{0}” to “{1}”.', d.titleBefore, d.title)}</p>}
           {d && <Diff before={d.before} after={d.body} />}
           <div class="actions">{page.canManage && !newest && d && <button type="button" class="plain bad" onClick={() => confirmThen(t('Delete this version?'), t('For when something ended up here that nobody should see, such as a password. It cannot be undone. Copies of the wiki made earlier still have it.'), t('Delete version'), async () => { await api(`/pages/${page.id}/history/${v.id}`, { method: 'DELETE' }); reload(); return true; })}>{t('Delete')}</button>}<button type="button" class="plain" onClick={close}>{t('Close')}</button>{page.canEdit && !newest && d && <button type="button" class="primary" onClick={async () => { if (await attempt(() => api(`/pages/${page.id}/history/${v.id}`, { method: 'POST' }), t('The page is back to that version'))) { close(); bump(`page:${page.id}`); } }}>{t('Go back to this version')}</button>}</div>
         </Dialog>

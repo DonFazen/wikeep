@@ -793,6 +793,7 @@
  "The page is back to that version": "पेज उस संस्करण पर वापस आ गया",
  "The same part of this page has changed since the suggestion was made. Copy what you need from the suggestion, then decline it.": "सुझाव के बाद पेज का यही हिस्सा बदल गया है। सुझाव से जो चाहिए वह कॉपी करें, फिर उसे मना करें।",
  "The server cannot save this right now. Its disk may be full.": "सर्वर अभी इसे सेव नहीं कर सकता। शायद उसकी डिस्क भर गई है।",
+ "The title changed from “{0}” to “{1}”.": "शीर्षक “{0}” से बदलकर “{1}” हो गया।",
  "The tool using it loses access straight away.": "इसे इस्तेमाल करने वाले टूल की पहुँच तुरंत बंद हो जाएगी।",
  "The trash is empty.": "ट्रैश खाली है।",
  "The upload stopped halfway. Try again.": "अपलोड बीच में रुक गया। फिर से कोशिश करें।",

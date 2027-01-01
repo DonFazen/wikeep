@@ -23,7 +23,7 @@ const MAX_WAITING = 8 * 1024 * 1024;
 
 interface Peer { ws: WebSocket; user: User; session: string; canEdit: boolean; clients: Set<number>; alive: boolean }
 interface By { userId: string; via: Actor['via'] }
-export interface SaveOptions { newRevision: boolean; note: string; typing: boolean }
+export interface SaveOptions { newRevision: boolean; note: string; typing: boolean; title?: string }
 export type OnSaved = (pageId: string, body: string, by: By, opts: SaveOptions) => void;
 
 /** One open page. The Y.Doc is the single source of truth while the page is open. */
@@ -190,8 +190,8 @@ export class Live {
   }
   isOpen(id: string) { return !!this.rooms.get(id)?.peers.size; }
 
-  /** Changes a page from outside the editor. People who are typing keep their cursors and their words. */
-  change(id: string, actor: Actor, make: (now: string) => string, note = ''): string {
+  /** Changes a page from outside the editor, and its title if one is given. People who are typing keep their cursors and their words. */
+  change(id: string, actor: Actor, make: (now: string) => string, note = '', title?: string): string {
     const room = this.open(id);
     room.inUse++;
     try {
@@ -199,10 +199,10 @@ export class Live {
       const next = make(room.text.toString()).replace(/\r\n?/g, '\n');
       if (next.length > MAX_BODY) throw new Fail(413, 'That page is too long. Split it into smaller pages.');
       const edit = smallestEdit(room.text.toString(), next);
-      if (edit) {
+      if (edit || title !== undefined) {
         const undo = room.text.toString();
-        this.apply(room, edit);
-        try { this.db.tx(() => this.store(room, { userId: actor.user.id, via: actor.via }, { newRevision: true, note, typing: false })); } catch (e) {
+        if (edit) this.apply(room, edit);
+        try { this.db.tx(() => this.store(room, { userId: actor.user.id, via: actor.via }, { newRevision: true, note, typing: false, title })); } catch (e) {
           // Whoever asked for this change is told it failed, so it must not stay on the page.
           const back = smallestEdit(room.text.toString(), undo);
           if (back) this.apply(room, back);

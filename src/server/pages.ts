@@ -329,7 +329,8 @@ export class Pages {
     const page = this.db.get<{ title: string; space_id: string; guard: string | null; lock: string | null }>('SELECT title, space_id, guard, lock FROM pages WHERE id = ?', id);
     if (!page) return;
     this.db.run('UPDATE pages SET updated_at = ?, updated_by = ?, updated_via = ? WHERE id = ?', now, by.userId, by.via, id);
-    const fresh = this.remember(id, page.title, body, by, opts, now);
+    if (opts.title !== undefined) this.db.run('UPDATE pages SET title = ? WHERE id = ?', opts.title, id);
+    const fresh = this.remember(id, opts.title ?? page.title, body, by, opts, now);
     if (opts.typing || by.via === 'import') this.finder.soon(); else this.finder.now(id);
     this.emit({ type: 'page', page: id });
     this.happened('changed', id, this.name(by.userId), by.via);
@@ -602,8 +603,8 @@ export class Pages {
     this.access.page(actor, id);
     const r = this.db.get<any>('SELECT id, title, body, pack, saved_at at FROM revisions WHERE page_id = ? AND id = ?', id, rev);
     if (!r) throw notFound('That version');
-    const before = this.db.get<any>('SELECT id, body, pack FROM revisions WHERE page_id = ? AND id < ? ORDER BY id DESC LIMIT 1', id, rev);
-    return { id: r.id, title: r.title, at: r.at, body: this.versions.text(r) as string, before: before ? this.versions.text(before) : '' };
+    const before = this.db.get<any>('SELECT id, title, body, pack FROM revisions WHERE page_id = ? AND id < ? ORDER BY id DESC LIMIT 1', id, rev);
+    return { id: r.id, title: r.title, at: r.at, body: this.versions.text(r) as string, before: before ? this.versions.text(before) : '', titleBefore: (before?.title ?? r.title) as string };
   }
   /** For when something ended up in the history that nobody should find there. */
   dropVersion(actor: Actor, id: string, rev: number) {
@@ -616,7 +617,10 @@ export class Pages {
   }
   goBack(actor: Actor, id: string, rev: number) {
     const v = this.version(actor, id, rev);
-    this.write(actor, id, () => v.body, `Went back to the version from ${new Date(v.at).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+    const p = this.access.page(actor, id, 2);
+    const title = v.title === p.title ? undefined : v.title;
+    this.live.change(id, actor, () => v.body, `Went back to the version from ${new Date(v.at).toISOString().slice(0, 16).replace('T', ' ')} UTC`, title);
+    if (title !== undefined) this.treeChanged(p.space_id, [id]);
   }
 
   // ---------- suggestions ----------

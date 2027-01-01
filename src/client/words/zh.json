@@ -793,6 +793,7 @@
  "The page is back to that version": "页面已恢复到该版本",
  "The same part of this page has changed since the suggestion was made. Copy what you need from the suggestion, then decline it.": "提出建议后，页面的同一部分已有改动。请从建议中复制需要的内容，然后拒绝它。",
  "The server cannot save this right now. Its disk may be full.": "服务器目前无法保存。它的磁盘可能已满。",
+ "The title changed from “{0}” to “{1}”.": "标题已从“{0}”改为“{1}”。",
  "The tool using it loses access straight away.": "使用它的工具会立即失去访问权限。",
  "The trash is empty.": "回收站是空的。",
  "The upload stopped halfway. Try again.": "上传中途停止。请重试。",

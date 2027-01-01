@@ -793,6 +793,7 @@
  "The page is back to that version": "ページをその版に戻しました",
  "The same part of this page has changed since the suggestion was made. Copy what you need from the suggestion, then decline it.": "提案の後に、ページの同じ部分が変更されました。必要な部分を提案からコピーして、却下してください。",
  "The server cannot save this right now. Its disk may be full.": "サーバーは今これを保存できません。ディスクがいっぱいかもしれません。",
+ "The title changed from “{0}” to “{1}”.": "タイトルが「{0}」から「{1}」に変わりました。",
  "The tool using it loses access straight away.": "使っているツールはすぐにアクセスできなくなります。",
  "The trash is empty.": "ゴミ箱は空です。",
  "The upload stopped halfway. Try again.": "アップロードが途中で止まりました。もう一度お試しください。",
