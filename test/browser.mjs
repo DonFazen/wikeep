@@ -456,6 +456,19 @@ try {
     await olga.getByRole('img', { name: 'Chart: Sales 12' }).waitFor();
     await olga.getByText('Check this line: "Support: some"').waitFor();
     await shot(olga, 'chart-words');
+    const pie = await olga.evaluate(async () => {
+      let draw;
+      (await import('/plugins/chart/client.js')).default({ block: (_name, plugin) => { draw = plugin.draw; } });
+      return [10, 11, 25].map((n) => {
+        const el = document.createElement('div');
+        draw(el, ['type: pie', ...Array.from({ length: n }, (_, i) => `Part ${i}: 1`)].join('\n'));
+        const height = Number(el.querySelector('svg').getAttribute('viewBox').split(' ')[3]);
+        const last = Math.max(...[...el.querySelectorAll('.chart-label')].map((t) => Number(t.getAttribute('y'))));
+        const looks = new Set([...el.querySelectorAll('rect')].map((r) => `${r.style.fill} ${r.style.fillOpacity}`));
+        return { n, height, fits: last < height, looks: looks.size };
+      });
+    });
+    assert.deepEqual(pie, [{ n: 10, height: 320, fits: true, looks: 6 }, { n: 11, height: 346, fits: true, looks: 11 }, { n: 25, height: 724, fits: true, looks: 25 }]);
   });
   await step('shows a page as slides', async () => {
     await olga.goto(`${base}/present/${rich}`, { waitUntil: 'commit' });
