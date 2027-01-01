@@ -1,7 +1,7 @@
 import { AtSign, ClipboardCheck, Crown, Download, Ellipsis, FileText, Import, KeyRound, Link2Off, LogOut, Menu as MenuIcon, Star, UserMinus, UserX, Users } from 'lucide';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Me, type Person, LANGUAGES, ago, api, attempt, count, day, exact, go, keep, loadMe, loadPlugins, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
-import { Prose, type Suggestion, SuggestionCard } from './page.tsx';
+import { Outline, Prose, type Suggestion, SuggestionCard, jump } from './page.tsx';
 import { askTemplate, link, newPage, newSpace } from './shell.tsx';
 import { AutomaticAccounts, AwaySettings, Devices, LeftSpaces, MyData, RulesSettings } from './account.tsx';
 import { Internet } from './internet.tsx';
@@ -358,6 +358,13 @@ export function Join({ token }: { token: string }) {
 export function Shared({ id, page }: { id: string; page: string }) {
   const { data, error, reload } = useLoad(() => api<any>(`/shared/${id}${page ? `?page=${page}` : ''}`), [id, page]);
   useEffect(() => { if (data) { document.title = data.page.title; void loadPlugins(data); } }, [data]);
+  useEffect(() => {
+    if (!data) return;
+    const follow = () => { if (location.hash) jump(location.hash.slice(1)); };
+    follow();
+    addEventListener('hashchange', follow);
+    return () => removeEventListener('hashchange', follow);
+  }, [data?.page.id]);
   if (error?.status === 401) return <Door title={t('This page needs a password')}><Form action={t('Open page')} run={async (d) => { await api(`/shared/${id}`, { body: d }); reload(); }}><Field label={t('Password')} name="password" type="password" required autofocus autocomplete="off" /></Form></Door>;
   if (error) return <Door title={t('This link does not work')}><p>{error.message}</p></Door>;
   if (!data) return null;
@@ -366,8 +373,10 @@ export function Shared({ id, page }: { id: string; page: string }) {
   return (
     <div class="shared">
       <header><strong>{data.team}</strong></header>
-      <div class="shared-grid">{data.tree.length > 1 && <nav aria-label={t('Pages')}>{walk(null)}</nav>}
-        <main class="paper"><h1 class="title">{data.page.icon && <Emoji icon={data.page.icon} />}{data.page.title}</h1><p class="byline">{tx('Updated {0}', day(data.page.updatedAt))}</p><Prose key={data.page.id} body={data.page.body} filesFrom={`/s/${id}`} pageLink={(p) => (inside.has(p) ? `/s/${id}?page=${p}` : `/p/${p}`)} /></main></div>
+      <div class="shared-grid">{data.tree.length > 1 && <nav class="shared-tree" aria-label={t('Pages')}>{walk(null)}</nav>}
+        <main class="paper"><h1 class="title">{data.page.icon && <Emoji icon={data.page.icon} />}{data.page.title}</h1><p class="byline">{tx('Updated {0}', day(data.page.updatedAt))}</p><Prose key={data.page.id} body={data.page.body} filesFrom={`/s/${id}`} pageLink={(p) => (inside.has(p) ? `/s/${id}?page=${p}` : `/p/${p}`)} /></main>
+        <Outline body={data.page.body} />
+      </div>
       <footer>{tx('Made with {0}', <a href="https://github.com/uniqueopensource/wikeep" rel="noopener">{t('Wikeep')}</a>)}</footer>
     </div>
   );
