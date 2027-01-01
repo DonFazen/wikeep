@@ -48,6 +48,35 @@ try {
     await olga.getByRole('heading', { name: /Everything Northwind/ }).waitFor();
     await olga.getByRole('link', { name: 'Writing a page' }).first().waitFor();
   });
+  await step('searches and previews templates before creating a page', async () => {
+    const phone = await person({ viewport: { width: 360, height: 640 }, storageState: await olga.context().storageState(), hasTouch: true, isMobile: true });
+    const created = [];
+    phone.on('request', (r) => { if (r.method() === 'POST' && r.url() === `${base}/api/pages`) created.push(r.postDataJSON()); });
+    await phone.goto(base);
+    await phone.getByRole('button', { name: 'Start from a template' }).tap();
+    const dialog = phone.getByRole('dialog');
+    const search = dialog.getByLabel('Search templates');
+    await search.fill('missing');
+    await dialog.getByText('No templates found.').waitFor();
+    await search.fill(' MEET ');
+    await dialog.getByRole('button', { name: 'Meeting notes' }).waitFor();
+    await search.press('Tab');
+    await phone.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Create page', disabled: false }).waitFor();
+    assert.match(await dialog.getByRole('textbox').inputValue(), /What we decided/);
+    await dialog.getByRole('button', { name: 'Back' }).tap();
+    assert.equal(await search.inputValue(), ' MEET ');
+    await search.clear();
+    await dialog.getByRole('button', { name: 'How-to guide' }).tap();
+    await dialog.getByRole('button', { name: 'Create page', disabled: false }).waitFor();
+    assert.match(await dialog.getByRole('textbox').inputValue(), /Before you start/);
+    assert.equal(created.length, 0);
+    await dialog.getByRole('button', { name: 'Create page' }).tap();
+    await phone.getByLabel('Page title').waitFor();
+    assert.equal(created.length, 1);
+    assert.equal(created[0].title, 'How-to guide');
+    await phone.context().close();
+  });
   await step('shows a page with code, a table and a diagram', async () => {
     await olga.locator('.side').getByRole('link', { name: 'Writing a page' }).click();
     await olga.locator('.mermaid-box svg').waitFor();

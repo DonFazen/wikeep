@@ -12,12 +12,35 @@ export async function newPage(space: string, parent: string | null = null, extra
   if (made) { if (parent) openBranch(parent); go(`/p/${made.id}?edit`); }
 }
 export function askTemplate(space: string, parent: string | null = null) {
+  type Template = { id: string; title: string; icon: string };
+  const Preview = ({ page, back }: { page: Template; back: () => void }) => {
+    const { data, error } = useLoad(() => api<{ body: string }>(`/templates/${page.id}`), [page.id]);
+    return (
+      <Dialog title={page.title}>
+        {error && <p class="error" role="alert">{error.message}</p>}
+        {!error && <textarea class="template-preview" readOnly rows={10} aria-label={page.title} value={data ? data.body || t('This page is empty.') : t('Loading…')} />}
+        <div class="actions">
+          <button type="button" class="plain" onClick={back}>{t('Back')}</button>
+          <button type="button" class="primary" disabled={!data} onClick={() => { close(); void newPage(space, parent, { title: page.title, from: page.id, fromTemplate: true }); }}>{t('Create page')}</button>
+        </div>
+      </Dialog>
+    );
+  };
   const List = () => {
-    const { data } = useLoad(() => api<{ id: string; title: string; icon: string }[]>('/templates'), []);
+    const { data, error } = useLoad(() => api<Template[]>('/templates'), []);
+    const [query, setQuery] = useState('');
+    const [selected, select] = useState<Template | null>(null);
+    if (selected) return <Preview page={selected} back={() => select(null)} />;
+    const search = query.trim().toLowerCase();
+    const matches = data?.filter((p) => p.title.toLowerCase().includes(search));
     return (
       <Dialog title={t('Start from a template')}>
+        {error && <p class="error" role="alert">{error.message}</p>}
         {data?.length === 0 && <p>{t('There are no templates yet. Open any page and choose “Use as a template” from its menu.')}</p>}
-        <div class="rows">{data?.map((p) => <button type="button" class="row" key={p.id} onClick={() => { close(); void newPage(space, parent, { title: p.title, from: p.id, fromTemplate: true }); }}><Emoji icon={p.icon} fallback={<Icon i={LayoutTemplate} />} /><span>{p.title}</span></button>)}</div>
+        {!error && data?.length !== 0 && <Field type="search" label={t('Search templates')} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />}
+        {search && matches?.length === 0 && <p role="status">{t('No templates found.')}</p>}
+        <div class="rows templates">{matches?.map((p) => <button type="button" class="row" key={p.id} onClick={() => select(p)}><Emoji icon={p.icon} fallback={<Icon i={LayoutTemplate} />} /><span>{p.title}</span></button>)}</div>
+        <div class="actions"><button type="button" class="plain" onClick={close}>{t('Cancel')}</button></div>
       </Dialog>
     );
   };
