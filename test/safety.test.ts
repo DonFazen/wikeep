@@ -181,6 +181,8 @@ describe('updates', () => {
     assert.deepEqual(app.pages.search(actor, 'budget').map((r) => [r.title, r.file]), [['会议', 'budget-2020.xlsx']]);
     assert.deepEqual(app.pages.care(actor).broken.map((b) => b.missing.sort()), [['Nowhere', 'a deleted page']]);
     assert.equal(app.pages.comments(actor, 'aaaaaaaaaa').length, 1);
+    assert.equal(app.pages.search(actor, 'cafe')[0]?.file, 'cafe\u0301.txt');
+    assert.equal(app.pages.search(actor, 'the')[0]?.hit.text, 'Un thé');
     app.pages.finder.catchUp(Infinity);
     assert.deepEqual(app.pages.search(actor, 'café').map((r) => [r.id, r.file]), [['cccccccccc', 'cafe\u0301.txt']]);
     assert.deepEqual(app.pages.search(actor, 'thé').map((r) => r.id), ['cccccccccc']);

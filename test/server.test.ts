@@ -287,6 +287,25 @@ describe('pages', () => {
       assert.equal((await w.owner.del(`/pages/${p}`)).status, 200);
     }
   });
+  it('finds words with or without accents and marks the original spelling', async () => {
+    const find = async (q: string) => (await w.owner.get(`/search?q=${encodeURIComponent(q)}`)).data[0];
+    const id = await w.page(w.owner, { title: '📌 Café', body: 'नमस्ते がっこう ' + 'word '.repeat(40) + 'resume' });
+    const page = await find('cafe');
+    assert.equal(page.id, id);
+    assert.equal(page.title, '📌 Café');
+    assert.deepEqual(page.titleMarks, [[3, 7]]);
+    assert.deepEqual((await find('fe')).titleMarks, [[5, 7]]);
+    const { hit } = await find('résumé');
+    assert.equal(hit.text.slice(...hit.marks[0]), 'resume');
+    for (const word of ['नमस्ते', 'がっこう']) {
+      const { hit } = await find(word);
+      assert.equal(hit.text.slice(...hit.marks[0]), word);
+    }
+    await w.owner.patch(`/pages/${id}`, { title: 'cafe' });
+    assert.equal((await find('Café')).title, 'cafe');
+    assert.deepEqual((await find('fé')).titleMarks, [[2, 4]]);
+    await w.owner.del(`/pages/${id}`);
+  });
   it('finds pages for questions in scripts that write vowels as marks', async () => {
     await w.page(w.owner, { title: 'छुट्टी नीति', body: 'हर साल बीस दिन।' });
     await w.page(w.owner, { title: 'ছুটির নিয়ম', body: 'বছরে কুড়ি দিন।' });

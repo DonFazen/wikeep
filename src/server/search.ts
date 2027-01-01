@@ -1,6 +1,6 @@
 import type { Access, Actor } from './core.ts';
 import type { Db } from './db.ts';
-import { type Hit, freshness, pageLinks, ranges, snippet } from '../shared/text.ts';
+import { type Hit, freshness, pageLinks, ranges, searchText, snippet } from '../shared/text.ts';
 import * as report from './report.ts';
 
 const quote = (w: string) => `"${w.replace(/"/g, '""')}"`;
@@ -20,7 +20,7 @@ export class Search {
   /** Told about every page whose text was just read, for whoever needs something else from it. */
   indexed: (page: string, body: string) => void = () => {};
   constructor(private db: Db, private access: Access) {
-    db.raw.function('nfc', { deterministic: true, directOnly: true }, (s) => String(s).normalize('NFC'));
+    db.raw.function('search_text', { deterministic: true, directOnly: true }, (s) => searchText(String(s).normalize('NFC')));
   }
 
   /** Queue old pages once. Keep each entry searchable until its replacement is ready. */
@@ -104,8 +104,7 @@ export class Search {
   stop() { clearTimeout(this.timer); }
 
   /** The index holds pieces of three characters. A shorter word is found as any piece that begins with it. */
-  private short(word: string): string {
-    const w = word.toLowerCase();
+  private short(w: string): string {
     const pieces = this.db.all<{ term: string }>('SELECT term FROM pages_vocab WHERE term >= ? AND term < ? LIMIT 1200', w, `${w}\u{10ffff}`).map((t) => quote(t.term));
     if (!pieces.length) return '';
     // One letter of an alphabet is on nearly every page, so only titles count.
@@ -117,33 +116,36 @@ export class Search {
   find(actor: Actor, q: string, opts: { space?: string; tag?: string; limit?: number } = {}) {
     const can = this.access.filter(actor.user);
     const limit = Math.min(Math.max(1, opts.limit ?? 20), 50);
-    const text = q.normalize('NFC').trim().slice(0, 200);
+    const text = searchText(q.normalize('NFC').trim().slice(0, 200));
     const words = [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, 12);
     if (!this.access.spaces(actor.user).size || (!words.length && !opts.tag)) return [];
 
     const only = `p.trashed_at IS NULL AND ${can.sql}${opts.space ? ' AND p.space_id = ?' : ''}${opts.tag ? ' AND p.id IN (SELECT page_id FROM tags WHERE tag = ?)' : ''}`;
     const args = [...can.args, ...(opts.space ? [opts.space] : []), ...(opts.tag ? [opts.tag] : [])];
     const full = 'SELECT p.id, nfc(p.title) title, p.icon, x.body, p.space_id, p.parent_id, p.updated_at, s.name space_name, s.icon space_icon FROM hits h JOIN pages p ON p.n = h.n JOIN texts x ON x.n = h.n JOIN spaces s ON s.id = p.space_id';
-    const title = ['-(nfc(p.title) = ? COLLATE NOCASE)', '-(instr(lower(nfc(p.title)), lower(?)) = 1)', '-(instr(lower(nfc(p.title)), lower(?)) > 0)'];
+    const title = ['-(search_text(p.title) = ?)', '-(instr(search_text(p.title), ?) = 1)', '-(instr(search_text(p.title), ?) > 0)'];
     let rows: any[] = [];
     if (words.length) {
       const long = words.every((w) => letters(w) >= 3);
       const match = words.map((w) => (letters(w) >= 3 ? quote(w) : this.short(w)));
       const best = (expression: string, order: string[], max: number, ...more: string[]) => this.db.all<any>(first(order, only, max, full), ...more, expression, ...args);
       if (match.every(Boolean)) rows = best(match.join(' AND '), [...title, long ? 'bm25(pages_fts, 8.0, 1.0, 2.0)' : '-p.updated_at'], limit, text, text, text);
-      const all = [...text.toLowerCase().replace(/\s+/g, ' ')];
+      const all = [...text.replace(/\s+/g, ' ')];
       if (!rows.length && all.length >= 5) {
         // Nothing matched exactly. Look for titles that share most of their three-letter pieces, which forgives typing mistakes.
         const pieces = [...new Set(all.slice(0, -2).map((_, i) => all.slice(i, i + 3).join('')))];
         rows = best(`title : (${pieces.map(quote).join(' OR ')})`, ['bm25(pages_fts, 8.0, 0.0, 0.0)'], 40)
-          .filter((r) => pieces.filter((t) => r.title.toLowerCase().includes(t)).length >= Math.max(2, pieces.length * 0.4)).slice(0, 8);
+          .filter((r) => {
+            const title = searchText(r.title);
+            return pieces.filter((t) => title.includes(t)).length >= Math.max(2, pieces.length * 0.4);
+          }).slice(0, 8);
       }
     } else rows = this.db.all(`WITH hits AS MATERIALIZED (SELECT p.n, p.updated_at k0 FROM pages p WHERE ${only} ORDER BY k0 DESC LIMIT ${limit}) ${full} ORDER BY h.k0 DESC`, ...args);
     /** The file that made a page match, such as "budget.xlsx", when neither its title nor its text holds the words. */
     const file = (id: string, title: string, body: string) => {
-      const low = `${title}\n${body}`.toLowerCase();
-      const only = words.find((w) => !low.includes(w.toLowerCase()));
-      return only ? this.db.get<{ name: string }>("SELECT name FROM files WHERE page_id = ? AND nfc(name) LIKE ? ESCAPE '\\' ORDER BY name LIMIT 1", id, like(only))?.name ?? '' : '';
+      const low = searchText(`${title}\n${body}`);
+      const only = words.find((w) => !low.includes(w));
+      return only ? this.db.get<{ name: string }>("SELECT name FROM files WHERE page_id = ? AND search_text(name) LIKE ? ESCAPE '\\' ORDER BY name LIMIT 1", id, like(only))?.name ?? '' : '';
     };
     return rows.map((r) => {
       const body = (r.body as string).normalize('NFC');
