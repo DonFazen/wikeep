@@ -270,6 +270,8 @@ export const MIGRATIONS = [
   CREATE INDEX links_whole ON links (whole COLLATE NOCASE) WHERE whole IS NOT NULL;
   INSERT OR IGNORE INTO to_index SELECT n FROM texts WHERE body LIKE '%[[%#%]]%';
   `,
+  // Recheck stored links on pages that may have links inside HTML comments.
+  `INSERT OR IGNORE INTO to_index SELECT n FROM texts WHERE instr(body, '<!--') > 0;`,
 ];
 
 /** Which version of the data this program writes. */

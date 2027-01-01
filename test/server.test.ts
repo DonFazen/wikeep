@@ -270,6 +270,18 @@ describe('pages', () => {
     await w.owner.del(`/pages/${target}`);
     assert.equal((await broken()).length, 3);
   });
+  it('ignores links in HTML comments but keeps links after code examples', async () => {
+    const target = await w.page(w.owner, { title: 'Hidden target' });
+    const body = [
+      '<!-- [[Hidden target]] --> <!-- [[Old page]] -->',
+      '<!-- hidden', `[direct](/p/${target})`, '[[Still hidden]] -->',
+      '`<!--` [[Visible]] `-->`', '```html', '<!--', '```', '[[Also visible]]', '<!-- [[Gone]] -->',
+    ].join('\n');
+    const from = await w.page(w.owner, { title: 'Comments', body });
+    assert.deepEqual((await w.owner.get(`/pages/${target}`)).data.linkedFrom, []);
+    const broken = (await w.owner.get('/care')).data.broken.find((b: any) => b.id === from);
+    assert.deepEqual(broken.missing.sort(), ['Also visible', 'Visible']);
+  });
   it('finds a page with a # in its title, and still leads to a heading', async () => {
     const guide = await w.page(w.owner, { title: 'C# guide' });
     const handbook = await w.page(w.owner, { title: 'Handbook' });
