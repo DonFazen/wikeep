@@ -1,5 +1,6 @@
 import { diffLines, diffWordsWithSpace } from 'diff';
 import { Bell, BellOff, Bold, Check as Tick, ClipboardCheck, Code, Copy as CopyIcon, Ellipsis, FileText, FolderInput, History, Italic, LayoutTemplate, Link2, Lock, Menu as MenuIcon, MessageSquare, MessageSquarePlus, Paperclip, Pencil, Plus, Presentation, Printer, Share2, Smile, Sparkles, Star, Strikethrough, Trash2, X } from 'lucide';
+import { Fragment } from 'preact';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EditorView } from '@codemirror/view';
 import { type Page, type Person, actions, ago, api, attempt, bump, count, day, drafts, exact, go, language, loadTree, pagePath, set, size, stampDay, state, t, toast, tx, use, useLoad } from './lib.ts';
@@ -543,9 +544,15 @@ function Suggestions({ page }: { page: Page }) {
 }
 
 // ---------- sharing ----------
+/** A day as a date field writes it, and the last moment of that day where this person is. */
+const dateOf = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const endOf = (date: string) => new Date(`${date}T23:59:59`).getTime();
+const LastDay = ({ value }: { value?: string }) => <Field label={t('Last day')} name="last" type="date" required min={dateOf(Date.now())} max={dateOf(Date.now() + 3649 * 86_400_000)} defaultValue={value} />;
 function Share({ page }: { page: Page }) {
   const { data, reload } = useLoad(() => api<any[]>(`/pages/${page.id}/shares`), []);
   const [made, setMade] = useState('');
+  const [works, setWorks] = useState('30');
+  const [changing, setChanging] = useState('');
   return (
     <Dialog title={t('Share this page')}>
       <p>{page.closed === 2 ? t('People who may open this page can use this link.') : t('Your team can already open it at this link.')}</p>
@@ -553,11 +560,12 @@ function Share({ page }: { page: Page }) {
       {state.me!.rules.publicLinks ? <><h3>{t('Share with anyone')}</h3>
       {page.closed === 2 && !made && <p>{t('Only some people can open this page. A public link lets anyone who has it read it.')}</p>}
       {made ? <><p>{t('Anyone with this link can read the page.')}</p><Copy text={made} label={t('Copy link')} /></> : (
-        <Form action={t('Create public link')} run={async (d) => { const r = await api<{ link: string }>(`/pages/${page.id}/shares`, { body: { subpages: !!d.subpages, password: d.password || undefined, days: d.days || undefined } }); setMade(r.link); reload(); }}>
-          <div class="pair"><Choice label={t('Works for')} name="days" options={[['7', t('7 days')], ['30', t('30 days')], ['', t('Until I turn it off')]]} value="30" /><Field label={t('Password (if you want one)')} name="password" type="text" autocomplete="off" minLength={4} /></div>
+        <Form action={t('Create public link')} run={async (d) => { const r = await api<{ link: string }>(`/pages/${page.id}/shares`, { body: { subpages: !!d.subpages, password: d.password || undefined, days: d.last ? undefined : d.days || undefined, ends: d.last ? endOf(d.last) : undefined } }); setMade(r.link); reload(); }}>
+          <div class="pair"><Choice label={t('Works for')} name="days" options={[['7', t('7 days')], ['30', t('30 days')], ['last', t('Until a day I choose')], ['', t('Until I turn it off')]]} value={works} onChange={setWorks} />{works === 'last' && <LastDay />}<Field label={t('Password (if you want one)')} name="password" type="text" autocomplete="off" minLength={4} /></div>
           <Check label={t('Include the pages inside this one')} name="subpages" />
         </Form>)}
-      {data && data.length > 0 && <><h3>{t('Links that work now')}</h3><div class="rows">{data.map((s) => <div class="row" key={s.id}><span class="grow"><small>{[t('Made by {0} {1}', s.by, ago(s.at)), s.expires && t('ends {0}', ago(s.expires)), s.password && t('needs a password'), s.subpages && t('with pages inside')].filter(Boolean).join(', ')}</small></span><button type="button" onClick={() => void copy(s.link, t('Link copied'))}>{t('Copy')}</button><button type="button" class="plain bad" onClick={async () => { await attempt(() => api(`/shares/${s.id}`, { method: 'DELETE' }), t('Link turned off')); setMade(''); reload(); }}>{t('Turn off')}</button></div>)}</div></>}</> : <p class="quiet">{t('Public links are switched off for this wiki.')}</p>}
+      {data && data.length > 0 && <><h3>{t('Links that work now')}</h3><div class="rows">{data.map((s) => <Fragment key={s.id}><div class="row"><span class="grow"><small>{[t('Made by {0} {1}', s.by, ago(s.at)), s.expires && t('ends {0}', ago(s.expires)), s.password && t('needs a password'), s.subpages && t('with pages inside')].filter(Boolean).join(', ')}</small></span><button type="button" onClick={() => void copy(s.link, t('Link copied'))}>{t('Copy')}</button><button type="button" aria-expanded={changing === s.id} onClick={() => setChanging(changing === s.id ? '' : s.id)}>{t('Change end')}</button><button type="button" class="plain bad" onClick={async () => { await attempt(() => api(`/shares/${s.id}`, { method: 'DELETE' }), t('Link turned off')); setMade(''); reload(); }}>{t('Turn off')}</button></div>
+        {changing === s.id && <Form action={t('Save')} run={async (d) => { await api(`/shares/${s.id}`, { method: 'PATCH', body: { ends: endOf(d.last!) } }); setChanging(''); toast(t('End changed')); reload(); }}><LastDay value={s.expires ? dateOf(s.expires) : ''} /></Form>}</Fragment>)}</div></>}</> : <p class="quiet">{t('Public links are switched off for this wiki.')}</p>}
     </Dialog>
   );
 }

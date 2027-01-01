@@ -612,6 +612,37 @@ describe('files, public links, import and export', () => {
     w.db.run('UPDATE shares SET expires_at = 1 WHERE id = ?', all);
     assert.equal((await w.nobody.get(`/shared/${all}`)).status, 404, 'expired');
   });
+  it('moves the end of a link that still works', async () => {
+    const day = 86_400_000;
+    const p = await w.page(w.owner, { title: 'Ends later', body: 'for a while' });
+    const make = async (body: object) => (await w.owner.post(`/pages/${p}/shares`, body)).data.link.split('/').pop();
+    const ends = async (id: string) => (await w.owner.get(`/pages/${p}/shares`)).data.find((s: any) => s.id === id)?.expires;
+    const change = (id: string, at: unknown, who = w.owner) => who.patch(`/shares/${id}`, { ends: at });
+
+    const chosen = Date.now() + 12 * day;
+    const id = await make({ ends: chosen });
+    assert.equal(await ends(id), chosen, 'any day can be chosen for a new link');
+    const later = Date.now() + 19 * day;
+    assert.deepEqual((await change(id, later)).data, { ends: later });
+    assert.equal(await ends(id), later);
+    assert.equal((await w.nobody.get(`/shared/${id}`)).status, 200);
+    assert.ok((await w.owner.get('/activity')).data.some((a: any) => a.action === 'share.changed' && a.detail === 'Ends later'));
+
+    const open = await make({});
+    assert.equal(await ends(open), null);
+    assert.equal((await change(open, later)).status, 200, 'a link without an end can get one');
+    assert.equal(await ends(open), later);
+
+    for (const bad of [undefined, null, '', String(later), later + 0.5, Date.now() - 1000, Date.now() + 3651 * day]) assert.equal((await change(id, bad)).status, 400, String(bad));
+    assert.equal((await w.owner.post(`/pages/${p}/shares`, { ends: Date.now() - 1000 })).status, 400);
+    assert.equal((await change(id, later, w.nobody)).status, 401);
+    assert.equal((await change('nothing', later)).status, 404);
+    assert.equal(await ends(id), later, 'a refused change leaves the end alone');
+
+    w.db.run('UPDATE shares SET expires_at = 1 WHERE id = ?', id);
+    assert.equal((await change(id, later)).status, 409);
+    assert.equal((await w.nobody.get(`/shared/${id}`)).status, 404, 'a link that has ended stays ended');
+  });
   it('asks for the password first', async () => {
     const p = await w.page(w.owner, { body: 'classified' });
     const id = (await w.owner.post(`/pages/${p}/shares`, { password: 'open sesame' })).data.link.split('/').pop();
