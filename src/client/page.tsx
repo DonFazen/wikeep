@@ -379,10 +379,14 @@ function Say({ page, quote = '', thread, focus, onSent, onDrop }: { page: Page; 
   const [at, setAt] = useState(0);
   const list = useId();
   const save = () => drafts.set(page.id, thread, { text: ref.current!.value, quote });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!focus) return;
     const el = ref.current!;
+    el.focus();
+    el.setSelectionRange(start.length, start.length);
+  }, []);
+  useEffect(() => {
     if (start) save(); // the words it is about may be others now
-    if (focus) { el.focus(); el.setSelectionRange(start.length, start.length); }
     void api<Person[]>('/people').then(setPeople, () => {});
   }, []);
   const send = async () => {
