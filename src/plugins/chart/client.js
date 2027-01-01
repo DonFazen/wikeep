@@ -41,24 +41,28 @@ const show = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 function draw(el, text) {
   const c = read(text);
-  const W = 680; const H = 320;
+  const W = 680;
+  const H = c.type === 'pie' ? Math.max(320, 60 + (c.rows.length - 1) * 27 + 16) : 320;
   const svg = make('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${c.title || 'Chart'}: ${c.rows.map((r) => `${r.label} ${r.values.join(', ')}`).join('; ')}` });
   const series = Math.max(...c.rows.map((r) => r.values.length));
   if (c.type === 'pie') {
     const total = c.rows.reduce((a, r) => a + Math.max(0, r.values[0]), 0);
+    // The colors start again after the sixth part. In a long list, each round is paler than the one before.
+    const rounds = Math.ceil(c.rows.length / COLORS.length);
+    const paint = (e, i) => { e.style.fill = COLORS[i % COLORS.length]; if (c.rows.length > 10) e.style.fillOpacity = 1 - (0.7 * Math.floor(i / COLORS.length)) / (rounds - 1); };
     let at = -Math.PI / 2;
     c.rows.forEach((r, i) => {
       const part = Math.max(0, r.values[0]) / (total || 1);
       const end = at + part * Math.PI * 2;
       const p = (a) => `${160 + 130 * Math.cos(a)} ${160 + 130 * Math.sin(a)}`;
       const s = part > 0.9999 ? make('circle', { cx: 160, cy: 160, r: 130 }) : make('path', { d: `M160 160L${p(at)}A130 130 0 ${part > 0.5 ? 1 : 0} 1 ${p(end)}Z` });
-      s.style.fill = COLORS[i % COLORS.length];
+      paint(s, i);
       s.setAttribute('class', 'chart-slice');
       s.append(make('title', {}, `${r.label}: ${show(r.values[0])}`));
       svg.append(s);
       const y = 60 + i * 27;
       const k = make('rect', { x: 340, y: y - 11, width: 12, height: 12 });
-      k.style.fill = COLORS[i % COLORS.length];
+      paint(k, i);
       svg.append(k, make('text', { x: 361, y, class: 'chart-label' }, `${r.label}  ${show(r.values[0])} (${Math.round(part * 100)}%)`));
       at = end;
     });
