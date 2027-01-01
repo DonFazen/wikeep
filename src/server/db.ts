@@ -274,6 +274,17 @@ export const MIGRATIONS = [
   `INSERT OR IGNORE INTO to_index SELECT n FROM texts WHERE instr(body, '<!--') > 0;`,
   // Where someone is, as their browser says it: Asia/Kolkata. Empty until they used one.
   `ALTER TABLE users ADD COLUMN zone TEXT NOT NULL DEFAULT '';`,
+  // Only the search index changes. Keep the same padding for short words as Search.one.
+  `
+  DROP TABLE pages_vocab;
+  DROP TABLE pages_fts;
+  CREATE VIRTUAL TABLE pages_fts USING fts5(title, body, files, content='', contentless_delete=1, tokenize='trigram remove_diacritics 1');
+  CREATE VIRTUAL TABLE pages_vocab USING fts5vocab(pages_fts, 'row');
+  INSERT INTO pages_fts (rowid, title, body, files)
+    SELECT p.n, nfc(p.title) || '  ', nfc(x.body) || char(10, 10),
+      (SELECT group_concat(nfc(name), char(10)) || char(10, 10) FROM files WHERE page_id = p.id)
+    FROM pages p JOIN texts x ON x.n = p.n;
+  `,
 ];
 
 /** Which version of the data this program writes. */
@@ -293,13 +304,13 @@ export class Db {
   private outside = -1;
 
   constructor(readonly dir: string, opts: { say?: (line: string) => void; readOnly?: boolean; update?: 'yes' | 'refuse' | 'leave' } = {}) {
+    if (!opts.readOnly) mkdirSync(join(dir, 'files'), { recursive: true });
+    this.raw = new DatabaseSync(join(dir, 'wiki.db'), { readOnly: opts.readOnly ?? false });
+    this.raw.function('nfc', { deterministic: true, directOnly: true }, (s) => String(s).normalize('NFC'));
     if (opts.readOnly) {
-      this.raw = new DatabaseSync(join(dir, 'wiki.db'), { readOnly: true });
       this.raw.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY;');
       return;
     }
-    mkdirSync(join(dir, 'files'), { recursive: true });
-    this.raw = new DatabaseSync(join(dir, 'wiki.db'));
     // Windows does not let anyone move or delete a file that is still open, so never leave it open after a failure.
     try { this.prepare(opts); } catch (e) { this.raw.close(); throw e; }
   }

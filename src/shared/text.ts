@@ -81,6 +81,14 @@ export function setTask(md: string, n: number, on: boolean, text?: string): stri
   return marker ? md.slice(0, marker.check) + (on ? 'x' : ' ') + md.slice(marker.check + 1) : null;
 }
 
+// Fold one Latin letter at a time so offsets still point into the original NFC text.
+// Marks in other scripts can be vowels.
+export function searchText(text: string): string {
+  const latin = /(?![A-Za-z])\p{Script=Latin}/gu;
+  const plain = text.replace(latin, (letter) => letter.normalize('NFD').replace(/\p{M}/gu, ''));
+  return plain.toLowerCase();
+}
+
 export interface Hit { text: string; marks: [number, number][] }
 /** A short piece of `body` around the first match, with the matching ranges. */
 export function snippet(body: string, words: string[], size = 170): Hit {
@@ -93,8 +101,8 @@ export function snippet(body: string, words: string[], size = 170): Hit {
     .replace(/(?<![\p{L}\p{M}\p{N}])[*`~]+|[*`~]+(?![\p{L}\p{M}\p{N}])/gu, '')
     .replace(/(?<![\p{L}\p{N}])[#>|]+(?![\p{L}\p{N}])/gu, ' ')
     .replace(/\s+/g, ' ').trim();
-  const low = flat.toLowerCase();
-  const first = Math.min(...words.map((w) => { const i = low.indexOf(w.toLowerCase()); return i < 0 ? Infinity : i; }));
+  const low = searchText(flat);
+  const first = Math.min(...words.map((w) => { const i = low.indexOf(searchText(w)); return i < 0 ? Infinity : i; }));
   let start = first === Infinity ? 0 : Math.max(0, first - 50);
   if (start > 0) { const s = flat.indexOf(' ', start); if (s > 0 && s < first) start = s + 1; }
   let text = flat.slice(start, start + size);
@@ -103,11 +111,11 @@ export function snippet(body: string, words: string[], size = 170): Hit {
   return { text, marks: ranges(text, words) };
 }
 export function ranges(text: string, words: string[]): [number, number][] {
-  const low = text.toLowerCase();
+  const low = searchText(text);
   const hits: [number, number][] = [];
   if (low.length !== text.length) return hits;
   for (const w of words) {
-    const lw = w.toLowerCase();
+    const lw = searchText(w);
     for (let i = low.indexOf(lw); lw && i >= 0; i = low.indexOf(lw, i + lw.length)) hits.push([i, i + lw.length]);
   }
   hits.sort((x, y) => x[0] - y[0]);
