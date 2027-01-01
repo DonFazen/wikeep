@@ -794,6 +794,11 @@ describe('small parts', () => {
     assert.equal(setTask(md, 2, true), md.replace(/\[ \] c$/, '[x] c'));
     assert.equal(setTask(md, 3, true), null);
   });
+  it('ticks only visible tasks after hidden Markdown examples', () => {
+    const md = '<!--\n- [ ] hidden\n-->\n\n    - [ ] indented code\n\n- [ ] visible';
+    assert.equal(setTask(md, 0, true), md.replace('- [ ] visible', '- [x] visible'));
+    assert.equal(setTask(md, 1, true), null);
+  });
   it('knows when a page is due', () => {
     const d = 86_400_000;
     const at = (days: number, age: number) => freshness({ review_days: days, checked_at: 0, created_at: 0 }, age * d).state;
