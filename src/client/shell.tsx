@@ -97,7 +97,8 @@ function Branch({ nodes, parent, depth, space, canEdit, current }: { nodes: Kids
   return <ul role="group">{kids.map((n) => <Leaf key={n.id} n={n} beside={kids} nodes={nodes} depth={depth} space={space} canEdit={canEdit} current={current} />)}</ul>;
 }
 function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; beside: Node[]; nodes: Kids; depth: number; space: string; canEdit: boolean; current: string }) {
-  const [over, setOver] = useState<'' | 'before' | 'in'>('');
+  const [over, setOver] = useState<'' | 'before' | 'in' | 'after'>('');
+  const isLast = beside.at(-1)!.id === n.id;
   const has = nodes.has(n.id);
   const isOpen = opened.has(n.id);
   const drop = async (e: DragEvent) => {
@@ -107,15 +108,15 @@ function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; b
     setOver('');
     const d = dragging;
     if (!d || d.id === n.id) return;
-    await attempt(() => api(`/pages/${d.id}/move`, { body: where === 'in' ? { space, parent: n.id } : { space, parent: n.parent, before: n.id } }));
+    await attempt(() => api(`/pages/${d.id}/move`, { body: where === 'in' ? { space, parent: n.id } : { space, parent: n.parent, before: where === 'after' ? null : n.id } }));
     if (where === 'in') openBranch(n.id);
   };
   return (
-    <li>
+    <li class={over === 'after' ? 'over-after' : undefined}>
       <div id={`leaf-${n.id}`} class={`leaf ${current === n.id ? 'current' : ''} ${over ? `over-${over}` : ''}`} style={{ paddingLeft: px(6 + depth * 14) }} draggable={canEdit}
         onDragStart={(e) => { dragging = { id: n.id, space }; e.dataTransfer!.effectAllowed = 'move'; e.dataTransfer!.setData('text/plain', n.title); }}
         onDragEnd={() => { dragging = null; }}
-        onDragOver={(e) => { if (!dragging || dragging.id === n.id || !canEdit) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setOver(e.clientY - r.top < r.height * 0.3 ? 'before' : 'in'); }}
+        onDragOver={(e) => { if (!dragging || dragging.id === n.id || !canEdit) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const y = (e.clientY - r.top) / r.height; setOver(y < 0.3 ? 'before' : isLast && y > 0.7 ? 'after' : 'in'); }}
         onDragLeave={() => setOver('')} onDrop={drop}>
         <button type="button" class={`twist ${has ? '' : 'none'} ${isOpen ? 'open' : ''}`} aria-label={isOpen ? t('Close {0}', n.title) : t('Open {0}', n.title)} aria-expanded={has ? isOpen : undefined} tabIndex={has ? 0 : -1} onClick={() => openBranch(n.id, !isOpen)}><Icon i={ChevronRight} size={14} /></button>
         <a {...link(pagePath(n))} aria-current={current === n.id ? 'page' : undefined}><Emoji icon={n.icon} fallback={<Icon i={n.template ? LayoutTemplate : FileText} size={15} />} /><span class="name">{n.title}</span><LockMark closed={n.closed} />{(n.fresh === 'due' || n.fresh === 'soon') && <span class={`due-dot ${n.fresh}`} title={n.fresh === 'due' ? t('Needs a check') : t('Needs a check soon')} />}</a>
@@ -124,7 +125,7 @@ function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; b
             { text: t('Add a page inside'), icon: Plus, run: () => void newPage(space, n.id) },
             { text: t('Add from a template'), icon: LayoutTemplate, run: () => askTemplate(space, n.id) },
             beside[0]!.id !== n.id && { text: t('Move up'), icon: ArrowUp, run: () => void stepPage(n, beside, -1, space) },
-            beside.at(-1)!.id !== n.id && { text: t('Move down'), icon: ArrowDown, run: () => void stepPage(n, beside, 1, space) },
+            !isLast && { text: t('Move down'), icon: ArrowDown, run: () => void stepPage(n, beside, 1, space) },
             { text: t('Move'), icon: FolderInput, run: () => movePage(n, space) },
             { text: t('Move to trash'), icon: Trash2, bad: true, run: () => trashPage(n) },
           ]} />

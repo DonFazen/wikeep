@@ -304,6 +304,31 @@ try {
     await side.locator('.leaf', { hasText: 'Working with AI' }).dragTo(side.locator('.leaf', { hasText: 'Writing a page' }), { targetPosition: { x: 80, y: 20 } });
     await side.locator('li li .leaf', { hasText: 'Working with AI' }).waitFor();
   });
+  await step('drags a page below the last one, and shows a line there first', async () => {
+    const side = olga.locator('.side');
+    const top = side.locator('.space-head + ul > li > .leaf');
+    const names = () => top.locator('.name').allTextContents();
+    const was = await names();
+    assert.ok(was.length > 2);
+    const last = top.last();
+    const from = await top.first().boundingBox();
+    const to = await last.boundingBox();
+    await olga.mouse.move(from.x + 80, from.y + from.height / 2);
+    await olga.mouse.down();
+    for (const [at, kind] of [[0.1, '.leaf.over-before'], [0.5, '.leaf.over-in'], [0.9, 'li.over-after']]) {
+      // the first move onto a page only enters it
+      for (const x of [80, 84]) await olga.mouse.move(to.x + x, to.y + to.height * at, { steps: 4 });
+      await side.locator(kind).waitFor();
+      assert.equal(await side.locator('.leaf.over-before, .leaf.over-in, li.over-after').count(), 1, kind);
+    }
+    await olga.mouse.up();
+    await olga.waitForFunction((title) => [...document.querySelectorAll('.side .space-head + ul > li > .leaf .name')].at(-1)?.textContent === title, was[0]);
+    assert.deepEqual(await names(), [...was.slice(1), was[0]]);
+    await side.locator('.over-after').waitFor({ state: 'detached' });
+    await top.last().dragTo(top.first(), { targetPosition: { x: 80, y: 2 } });
+    await olga.waitForFunction((title) => document.querySelector('.side .space-head + ul > li > .leaf .name')?.textContent === title, was[0]);
+    assert.deepEqual(await names(), was, 'and back to the front');
+  });
   await step('sorts pages with the keyboard alone, and says where they are now', async () => {
     await olga.goto(`${base}/`);
     const top = async () => (await olga.locator('.side .space > ul > li > .leaf .name').allInnerTexts());
@@ -410,7 +435,7 @@ try {
     await olga.getByLabel('Service address').fill('http://localhost:4698/v1');
     await olga.getByLabel('Model').fill('test-model');
     await olga.getByRole('button', { name: 'Save' }).first().click();
-    await olga.locator('.side').getByRole('link', { name: 'Ask' }).waitFor();
+    await olga.locator('.side').getByRole('link', { name: 'Ask', exact: true }).waitFor();
     await olga.goto(`${base}/settings/chat`);
     await olga.getByLabel('Where').selectOption({ label: 'Mattermost' });
     await olga.getByLabel('Name').fill('#docs');

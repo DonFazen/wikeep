@@ -128,6 +128,8 @@ code { font-family: var(--mono); font-size: .92em; }
 .side-link.current .badge { background: #151515; color: #fff; }
 .leaf.over-before { box-shadow: inset 0 2px var(--ribbon); }
 .leaf.over-in { box-shadow: inset 0 0 0 2px var(--ribbon); }
+/* below the pages inside it too, as that is where the page lands */
+.over-after { position: relative; } .over-after::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--ribbon); pointer-events: none; }
 .leaf-tools { display: flex; opacity: 0; }
 .leaf-tools:has([aria-expanded=true]), .leaf:hover .leaf-tools, .leaf:focus-within .leaf-tools, .space-head:hover .leaf-tools, .space-head:focus-within .leaf-tools { opacity: 1; }
 .leaf:not(:hover, :focus-within) .leaf-tools:not(:has([aria-expanded=true])) { width: 0; overflow: hidden; }
