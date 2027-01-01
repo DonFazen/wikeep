@@ -272,6 +272,8 @@ export const MIGRATIONS = [
   `,
   // Recheck stored links on pages that may have links inside HTML comments.
   `INSERT OR IGNORE INTO to_index SELECT n FROM texts WHERE instr(body, '<!--') > 0;`,
+  // Where someone is, as their browser says it: Asia/Kolkata. Empty until they used one.
+  `ALTER TABLE users ADD COLUMN zone TEXT NOT NULL DEFAULT '';`,
 ];
 
 /** Which version of the data this program writes. */

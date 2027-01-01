@@ -7,7 +7,7 @@ export interface Node { id: string; parent: string | null; at: number; closed: 0
 export interface Me {
   team: string; setup?: boolean; signedOut?: boolean; version: string; base: string; maxUpload: number;
   ways?: { id: string; name: string }[]; passwords?: boolean; directory?: boolean; canReset?: boolean; plugins: { id: string; hash: string; css: boolean }[]; css: string; canAsk: boolean; canMail: boolean;
-  user: { id: string; name: string; email: string; role: 'owner' | 'admin' | 'member' | 'guest'; color: string; lang: string; emailNotices: boolean; twoStep: boolean; hasPassword: boolean; byPassword: boolean }; spaces: Space[]; unread: number;
+  user: { id: string; name: string; email: string; role: 'owner' | 'admin' | 'member' | 'guest'; color: string; lang: string; zone: string; emailNotices: boolean; twoStep: boolean; hasPassword: boolean; byPassword: boolean }; spaces: Space[]; unread: number;
   tasksDue: number; mustTwoStep?: boolean; rules: { publicLinks: boolean; canMakeSpaces: boolean; exports: 'readers' | 'managers'; trashDays: number };
 }
 export interface Page {
@@ -75,8 +75,19 @@ export function go(path: string, replace = false) {
 }
 addEventListener('popstate', () => set({ path: location.pathname + location.search, dialog: null }));
 
+/** A time zone that the server does not know. Saying it once is enough. */
+let unknownZone = '';
 export async function loadMe() {
-  const me = await api<Me>('/me');
+  let me = await api<Me>('/me');
+  // What is due today depends on where someone is. The server has to know it too, because it tells people about tasks while they are away.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (me.user && !me.mustTwoStep && zone && zone !== me.user.zone && zone !== unknownZone) {
+    try {
+      await api('/me', { method: 'PATCH', body: { zone } });
+      me = await api<Me>('/me');
+      if (me.user?.zone !== zone) unknownZone = zone;
+    } catch { /* said again next time */ }
+  }
   await useLanguage(me.user?.lang || '');
   // The server was updated while this tab stayed open. The old app may not understand it any more.
   set({ me, outdated: !!me.version && me.version !== VERSION });

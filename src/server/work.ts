@@ -6,7 +6,18 @@ import { tasksIn } from '../shared/text.ts';
 // What people have to do: tasks they were given on some page, and pages they were asked to read. And what the wiki could do better.
 
 const DAY = 86_400_000;
-const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+const clocks = new Map<string, Intl.DateTimeFormat>();
+const clock = (zone: string) => {
+  let c = clocks.get(zone);
+  if (!c) clocks.set(zone, c = new Intl.DateTimeFormat('en', { timeZone: zone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }));
+  return c;
+};
+export const knownZone = (zone: unknown): zone is string => { try { return typeof zone === 'string' && !!clock(zone); } catch { return false; } };
+/** Which day it is in a time zone, like 2027-02-28. Someone without one gets the zone of the server. */
+export const dayIn = (zone: string, now = Date.now()) => {
+  const p = Object.fromEntries(clock(knownZone(zone) ? zone : '').formatToParts(now).map((x) => [x.type, x.value]));
+  return `${p['year']}-${p['month']}-${p['day']}`;
+};
 interface Who { all: boolean; people: string[]; groups: string[] }
 interface Ask { page_id: string; user_id: string | null; at: number; who: string; note: string }
 
@@ -17,6 +28,8 @@ export class Work {
   }
 
   // ---------- tasks ----------
+
+  private today(userId: string, now = Date.now()) { return dayIn(this.db.get<{ zone: string }>('SELECT zone FROM users WHERE id = ?', userId)?.zone ?? '', now); }
 
   /** Remembers the tasks of a page that name a person or a day. The page itself stays the only place where they are kept. */
   private note(id: string, body: string) {
@@ -33,7 +46,7 @@ export class Work {
     this.db.run('DELETE FROM tasks WHERE page_id = ?', id);
     for (const f of found) {
       const before = had.find((h) => h.user_id === f.user && h.text === f.text) ?? had.find((h) => h.user_id === f.user && h.at === f.at && h.told > 0);
-      const told = before ? (before.told === 2 && before.due !== f.due ? 1 : before.told) : fresh ? 0 : f.due && f.due < today(now) ? 2 : 1;
+      const told = before ? (before.told === 2 && before.due !== f.due ? 1 : before.told) : fresh ? 0 : f.due && f.due < this.today(f.user, now) ? 2 : 1;
       this.db.run('INSERT OR IGNORE INTO tasks (page_id, at, user_id, text, done, due, told, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, f.at, f.user, f.text, f.done ? 1 : 0, f.due, told, before?.text === f.text ? before.made : now);
     }
   }
@@ -58,13 +71,14 @@ export class Work {
   /** Open tasks that are due today or late, for the number in the sidebar. */
   due(user: User) {
     const can = this.access.filter(user);
-    return this.db.get<{ c: number }>(`SELECT count(*) c FROM tasks t CROSS JOIN pages p ON p.id = t.page_id WHERE t.user_id = ? AND t.done = 0 AND t.due <= ? AND p.trashed_at IS NULL AND p.is_template = 0 AND ${unindexed(can.sql)}`, user.id, today(), ...can.args)!.c;
+    return this.db.get<{ c: number }>(`SELECT count(*) c FROM tasks t CROSS JOIN pages p ON p.id = t.page_id WHERE t.user_id = ? AND t.done = 0 AND t.due <= ? AND p.trashed_at IS NULL AND p.is_template = 0 AND ${unindexed(can.sql)}`, user.id, this.today(user.id), ...can.args)!.c;
   }
   /** Tells people about tasks they were given, once the words have not changed for a minute, and again when the day has come. */
   tell(now = Date.now()) {
     const PAGE = 'p.id, p.space_id, p.guard, p.lock, p.updated_by, p.trashed_at, p.is_template';
     const news = this.db.all<any>(`SELECT t.page_id, t.at, t.user_id, ${PAGE} FROM tasks t INDEXED BY tasks_new CROSS JOIN pages p ON p.id = t.page_id WHERE t.told = 0 AND t.done = 0 AND t.user_id <> '' AND t.made < ? LIMIT 200`, now - 60_000);
-    const late = this.db.all<any>(`SELECT t.page_id, t.at, t.user_id, ${PAGE} FROM tasks t INDEXED BY tasks_due CROSS JOIN pages p ON p.id = t.page_id WHERE t.done = 0 AND t.due IS NOT NULL AND t.due <= ? AND t.told < 2 AND t.user_id <> '' LIMIT 200`, today(now));
+    // The day comes first at UTC+14. Everybody else is told when it has come to them.
+    const late = this.db.all<any>(`SELECT t.page_id, t.at, t.user_id, t.due, u.zone, ${PAGE} FROM tasks t INDEXED BY tasks_due CROSS JOIN pages p ON p.id = t.page_id CROSS JOIN users u ON u.id = t.user_id WHERE t.done = 0 AND t.due IS NOT NULL AND t.due <= ? AND t.told < 2`, dayIn('UTC', now + 14 * 3_600_000)).filter((r) => r.due <= dayIn(r.zone, now)).slice(0, 200);
     const said = new Set<string>();
     const say = (rows: any[], kind: string, told: number) => {
       for (const r of rows) {

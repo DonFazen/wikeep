@@ -39,7 +39,7 @@ export function erase(db: Db, them: User, by: User, ip: string) {
   if (them.role === 'owner') throw new Fail(403, 'The owner cannot be changed.');
   if (!them.disabled) throw new Fail(400, 'Remove this person first.');
   db.tx(() => {
-    db.run("UPDATE users SET email = ?, name = ?, password = 'none', color = '#77817e', role = 'guest', lang = '', totp = NULL, outside_id = NULL, outside_name = NULL, erased = 1 WHERE id = ?", `${them.id}@erased.invalid`, GONE, them.id);
+    db.run("UPDATE users SET email = ?, name = ?, password = 'none', color = '#77817e', role = 'guest', lang = '', zone = '', totp = NULL, outside_id = NULL, outside_name = NULL, erased = 1 WHERE id = ?", `${them.id}@erased.invalid`, GONE, them.id);
     for (const t of ['sessions', 'tokens', 'identities', 'recovery_codes', 'resets', 'notices', 'visits', 'stars', 'follows', 'reactions', 'space_members', 'group_members', 'page_people', 'tasks', 'confirms']) db.run(`DELETE FROM ${t} WHERE user_id = ?`, them.id);
     db.run('UPDATE notices SET actor_id = NULL WHERE actor_id = ?', them.id);
     db.run('UPDATE pages SET owner_id = NULL WHERE owner_id = ?', them.id);
@@ -57,10 +57,10 @@ export function erase(db: Db, them: User, by: User, ip: string) {
 export function dataAbout(db: Db, id: string) {
   const day = (n: number | null) => (n ? new Date(n).toISOString() : null);
   const list = <T>(sql: string, make: (r: any) => T) => db.all<any>(sql, id).map(make);
-  const u = db.get<any>('SELECT id, email, name, role, color, lang, created_at, totp FROM users WHERE id = ?', id)!;
+  const u = db.get<any>('SELECT id, email, name, role, color, lang, zone, created_at, totp FROM users WHERE id = ?', id)!;
   return {
     made: new Date().toISOString(),
-    profile: { name: u.name, email: u.email, role: u.role, color: u.color, language: u.lang, joined: day(u.created_at), twoStep: !!u.totp },
+    profile: { name: u.name, email: u.email, role: u.role, color: u.color, language: u.lang, timeZone: u.zone, joined: day(u.created_at), twoStep: !!u.totp },
     signedInOn: list('SELECT made_at, seen_at, ip, agent, way FROM sessions WHERE user_id = ?', (r) => ({ since: day(r.made_at), lastSeen: day(r.seen_at), address: r.ip, browser: r.agent, way: r.way })),
     keys: list('SELECT name, scope, created_at, used_at, expires_at FROM tokens WHERE user_id = ?', (r) => ({ name: r.name, may: r.scope, made: day(r.created_at), lastUsed: day(r.used_at), ends: day(r.expires_at) })),
     groups: list('SELECT g.name FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ?', (r) => r.name),
