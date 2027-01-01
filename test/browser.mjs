@@ -941,6 +941,28 @@ try {
     await thread('No storage').waitFor();
     assert.equal(await box.inputValue(), '');
   });
+  await step('keeps letters in order when someone types as soon as a comment box opens', async () => {
+    const id = await make('Fast', 'Text');
+    await olga.evaluate((page) => fetch(`/api/pages/${page}/comments`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body: 'A thread' }) }), id);
+    await olga.goto(`${base}/p/${id}`);
+    await olga.getByRole('button', { name: /^Comments/ }).click();
+    await olga.locator('.thread').getByRole('button', { name: 'Reply' }).evaluate((button) => new Promise((done) => {
+      const panel = button.closest('.thread');
+      // The first letter comes in the same moment as the box.
+      new MutationObserver((_, seen) => {
+        const box = panel.querySelector('textarea');
+        if (!box) return;
+        seen.disconnect();
+        box.focus();
+        document.execCommand('insertText', false, 'O');
+        done();
+      }).observe(panel, { childList: true, subtree: true });
+      button.click();
+    }));
+    await olga.waitForTimeout(300);
+    await olga.keyboard.type('ne');
+    assert.equal(await olga.locator('.thread').getByRole('textbox', { name: 'Reply' }).inputValue(), 'One');
+  });
   await step('chooses a person to mention with the keyboard', async () => {
     const id = await make('Mentions', 'Text');
     await olga.goto(`${base}/p/${id}`);

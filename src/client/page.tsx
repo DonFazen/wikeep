@@ -379,10 +379,10 @@ function Say({ page, quote = '', thread, focus, onSent, onDrop }: { page: Page; 
   const [at, setAt] = useState(0);
   const list = useId();
   const save = () => drafts.set(page.id, thread, { text: ref.current!.value, quote });
+  // Before the box can be seen. Later, someone could have typed already, and their next letter would land in front.
+  useLayoutEffect(() => { const el = ref.current!; if (focus) { el.focus(); el.setSelectionRange(start.length, start.length); } }, []);
   useEffect(() => {
-    const el = ref.current!;
     if (start) save(); // the words it is about may be others now
-    if (focus) { el.focus(); el.setSelectionRange(start.length, start.length); }
     void api<Person[]>('/people').then(setPeople, () => {});
   }, []);
   const send = async () => {
