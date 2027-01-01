@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Bell, BookOpen, ChartNoAxesColumn, ChevronRight, FileText, FolderInput, HeartPulse, House, LayoutTemplate, ListTodo, LogOut, Lock, Ellipsis, Plus, Network, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { LockMark } from './limits.tsx';
 import { Avatar, Check, Choice, Dialog, Emoji, Field, Form, Icon, IconButton, Mark, Menu, close, confirmThen, editable, open, px } from './ui.tsx';
 
@@ -12,12 +12,35 @@ export async function newPage(space: string, parent: string | null = null, extra
   if (made) { if (parent) openBranch(parent); go(`/p/${made.id}?edit`); }
 }
 export function askTemplate(space: string, parent: string | null = null) {
+  type Template = { id: string; title: string; icon: string };
+  const Preview = ({ page, back }: { page: Template; back: () => void }) => {
+    const { data, error } = useLoad(() => api<{ body: string }>(`/templates/${page.id}`), [page.id]);
+    return (
+      <Dialog title={page.title}>
+        {error && <p class="error" role="alert">{error.message}</p>}
+        {!error && <textarea class="template-preview" readOnly rows={10} aria-label={page.title} value={data ? data.body || t('This page is empty.') : t('Loading…')} />}
+        <div class="actions">
+          <button type="button" class="plain" onClick={back}>{t('Back')}</button>
+          <button type="button" class="primary" disabled={!data} onClick={() => { close(); void newPage(space, parent, { title: page.title, from: page.id, fromTemplate: true }); }}>{t('Create page')}</button>
+        </div>
+      </Dialog>
+    );
+  };
   const List = () => {
-    const { data } = useLoad(() => api<{ id: string; title: string; icon: string }[]>('/templates'), []);
+    const { data, error } = useLoad(() => api<Template[]>('/templates'), []);
+    const [query, setQuery] = useState('');
+    const [selected, select] = useState<Template | null>(null);
+    if (selected) return <Preview page={selected} back={() => select(null)} />;
+    const search = query.trim().toLowerCase();
+    const matches = data?.filter((p) => p.title.toLowerCase().includes(search));
     return (
       <Dialog title={t('Start from a template')}>
+        {error && <p class="error" role="alert">{error.message}</p>}
         {data?.length === 0 && <p>{t('There are no templates yet. Open any page and choose “Use as a template” from its menu.')}</p>}
-        <div class="rows">{data?.map((p) => <button type="button" class="row" key={p.id} onClick={() => { close(); void newPage(space, parent, { title: p.title, from: p.id, fromTemplate: true }); }}><Emoji icon={p.icon} fallback={<Icon i={LayoutTemplate} />} /><span>{p.title}</span></button>)}</div>
+        {!error && data?.length !== 0 && <Field type="search" label={t('Search templates')} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />}
+        {search && matches?.length === 0 && <p role="status">{t('No templates found.')}</p>}
+        <div class="rows templates">{matches?.map((p) => <button type="button" class="row" key={p.id} onClick={() => select(p)}><Emoji icon={p.icon} fallback={<Icon i={LayoutTemplate} />} /><span>{p.title}</span></button>)}</div>
+        <div class="actions"><button type="button" class="plain" onClick={close}>{t('Cancel')}</button></div>
       </Dialog>
     );
   };
@@ -74,7 +97,8 @@ function Branch({ nodes, parent, depth, space, canEdit, current }: { nodes: Kids
   return <ul role="group">{kids.map((n) => <Leaf key={n.id} n={n} beside={kids} nodes={nodes} depth={depth} space={space} canEdit={canEdit} current={current} />)}</ul>;
 }
 function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; beside: Node[]; nodes: Kids; depth: number; space: string; canEdit: boolean; current: string }) {
-  const [over, setOver] = useState<'' | 'before' | 'in'>('');
+  const [over, setOver] = useState<'' | 'before' | 'in' | 'after'>('');
+  const isLast = beside.at(-1)!.id === n.id;
   const has = nodes.has(n.id);
   const isOpen = opened.has(n.id);
   const drop = async (e: DragEvent) => {
@@ -84,15 +108,15 @@ function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; b
     setOver('');
     const d = dragging;
     if (!d || d.id === n.id) return;
-    await attempt(() => api(`/pages/${d.id}/move`, { body: where === 'in' ? { space, parent: n.id } : { space, parent: n.parent, before: n.id } }));
+    await attempt(() => api(`/pages/${d.id}/move`, { body: where === 'in' ? { space, parent: n.id } : { space, parent: n.parent, before: where === 'after' ? null : n.id } }));
     if (where === 'in') openBranch(n.id);
   };
   return (
-    <li>
+    <li class={over === 'after' ? 'over-after' : undefined}>
       <div id={`leaf-${n.id}`} class={`leaf ${current === n.id ? 'current' : ''} ${over ? `over-${over}` : ''}`} style={{ paddingLeft: px(6 + depth * 14) }} draggable={canEdit}
         onDragStart={(e) => { dragging = { id: n.id, space }; e.dataTransfer!.effectAllowed = 'move'; e.dataTransfer!.setData('text/plain', n.title); }}
         onDragEnd={() => { dragging = null; }}
-        onDragOver={(e) => { if (!dragging || dragging.id === n.id || !canEdit) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setOver(e.clientY - r.top < r.height * 0.3 ? 'before' : 'in'); }}
+        onDragOver={(e) => { if (!dragging || dragging.id === n.id || !canEdit) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const y = (e.clientY - r.top) / r.height; setOver(y < 0.3 ? 'before' : isLast && y > 0.7 ? 'after' : 'in'); }}
         onDragLeave={() => setOver('')} onDrop={drop}>
         <button type="button" class={`twist ${has ? '' : 'none'} ${isOpen ? 'open' : ''}`} aria-label={isOpen ? t('Close {0}', n.title) : t('Open {0}', n.title)} aria-expanded={has ? isOpen : undefined} tabIndex={has ? 0 : -1} onClick={() => openBranch(n.id, !isOpen)}><Icon i={ChevronRight} size={14} /></button>
         <a {...link(pagePath(n))} aria-current={current === n.id ? 'page' : undefined}><Emoji icon={n.icon} fallback={<Icon i={n.template ? LayoutTemplate : FileText} size={15} />} /><span class="name">{n.title}</span><LockMark closed={n.closed} />{(n.fresh === 'due' || n.fresh === 'soon') && <span class={`due-dot ${n.fresh}`} title={n.fresh === 'due' ? t('Needs a check') : t('Needs a check soon')} />}</a>
@@ -101,7 +125,7 @@ function Leaf({ n, beside, nodes, depth, space, canEdit, current }: { n: Node; b
             { text: t('Add a page inside'), icon: Plus, run: () => void newPage(space, n.id) },
             { text: t('Add from a template'), icon: LayoutTemplate, run: () => askTemplate(space, n.id) },
             beside[0]!.id !== n.id && { text: t('Move up'), icon: ArrowUp, run: () => void stepPage(n, beside, -1, space) },
-            beside.at(-1)!.id !== n.id && { text: t('Move down'), icon: ArrowDown, run: () => void stepPage(n, beside, 1, space) },
+            !isLast && { text: t('Move down'), icon: ArrowDown, run: () => void stepPage(n, beside, 1, space) },
             { text: t('Move'), icon: FolderInput, run: () => movePage(n, space) },
             { text: t('Move to trash'), icon: Trash2, bad: true, run: () => trashPage(n) },
           ]} />
@@ -214,7 +238,7 @@ export function Sidebar() {
         </div>
         <div class="side-foot">
           <a class="me" {...link('/settings')}><Avatar who={me.user} size={28} /><span>{me.user.name}</span></a>
-          <IconButton i={LogOut} label={t('Sign out')} onClick={async () => { await attempt(() => api('/logout', { method: 'POST' })); location.href = '/'; }} />
+          <IconButton i={LogOut} label={t('Sign out')} onClick={() => void signOut()} />
         </div>
       </nav>
     </>
@@ -306,6 +330,7 @@ export function Trash({ space }: { space: string }) {
     <div class="sheet"><h1>{tx('Trash in {0}', s?.name)}</h1>
       {days > 0 && <p class="lead">{t('Pages here are deleted for good after {0} days.', String(days))}</p>}
       {data?.length === 0 && <p class="empty">{t('The trash is empty.')}</p>}
+      {!!data?.length && <p><button type="button" class="plain bad" onClick={() => confirmThen(count(data.reduce((n, p) => n + 1 + p.inside, 0), 'Delete {0} page forever?', 'Delete {0} pages forever?'), t('This empties the trash of this space. The history, comments and files of these pages are deleted too. It cannot be undone.'), t('Delete forever'), async () => { await api(`/spaces/${space}/trash?until=${data[0].at}`, { method: 'DELETE' }); reload(); return true; })}><Icon i={Trash2} size={16} />{t('Empty the trash')}</button></p>}
       <div class="rows">{data?.map((p) => <div class="row" key={p.id}><Emoji icon={p.icon} fallback={<Icon i={FileText} />} /><span class="grow"><strong>{p.title}</strong><small>{t('Trashed {0}', ago(p.at))}{p.inside ? `, ${count(p.inside, 'with {0} page inside', 'with {0} pages inside')}` : ''}</small></span>
         <button type="button" onClick={async () => { await attempt(() => api(`/pages/${p.id}/restore`, { method: 'POST' }), t('Put back')); reload(); }}>{t('Put back')}</button>
         <button type="button" class="plain bad" onClick={() => confirmThen(t('Delete “{0}” forever?', p.title), t('This also deletes its history, comments and files, and any pages inside it. It cannot be undone.'), t('Delete forever'), async () => { await api(`/pages/${p.id}/forever`, { method: 'DELETE' }); reload(); return true; })}>{t('Delete forever')}</button></div>)}</div>

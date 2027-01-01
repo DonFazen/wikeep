@@ -2,7 +2,7 @@ import { diffLines, diffWordsWithSpace } from 'diff';
 import { Bell, BellOff, Bold, Check as Tick, ClipboardCheck, Code, Copy as CopyIcon, Ellipsis, FileText, FolderInput, History, Italic, LayoutTemplate, Link2, Lock, Menu as MenuIcon, MessageSquare, MessageSquarePlus, Paperclip, Pencil, Plus, Presentation, Printer, Share2, Smile, Sparkles, Star, Strikethrough, Trash2, X } from 'lucide';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EditorView } from '@codemirror/view';
-import { type Page, type Person, actions, ago, api, attempt, bump, count, day, exact, go, language, loadTree, pagePath, set, size, stampDay, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Page, type Person, actions, ago, api, attempt, bump, count, day, drafts, exact, go, language, loadTree, pagePath, set, size, stampDay, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { closedLabel, openLimits } from './limits.tsx';
 import { PrintDialog } from './tools.tsx';
 import { AskBanner, askToRead, suggestEdit } from './work.tsx';
@@ -47,7 +47,7 @@ function Loaded({ page }: { page: Page }) {
   const path = use((s) => s.path);
   const editing = /\?(.*&)?edit\b/.test(path) && page.canEdit && !page.trashedAt;
   const [panel, setPanel] = useState<Panel>('');
-  const [quote, setQuote] = useState('');
+  const [quote, setQuote] = useState(() => drafts.get(page.id).quote);
   const [status, setStatus] = useState<LiveStatus>('connecting');
   const presence = use((s) => s.version[`presence:${page.id}`] ?? 0);
   const [here, setHere] = useState<Person[]>(page.editing);
@@ -294,7 +294,7 @@ function Comments({ page, quote, clearQuote }: { page: Page; quote: string; clea
   const closed = data.filter((c) => !c.thread && c.resolved).length;
   return (
     <div class="comments">
-      <Say key={quote} page={page} quote={quote} onSent={clearQuote} onDrop={clearQuote} />
+      <Say key={quote} page={page} quote={quote} focus={!!quote} onSent={clearQuote} onDrop={clearQuote} />
       {!threads.length && <p class="empty">{t('No open comments. Select some words on the page to comment on them.')}</p>}
       {threads.map((top) => (
         <section class={`thread ${top.resolved ? 'resolved' : ''}`} key={top.id}>
@@ -371,22 +371,29 @@ function Reactions({ c }: { c: Comment }) {
     </div>
   );
 }
-function Say({ page, quote, thread, onSent, onDrop }: { page: Page; quote?: string; thread?: string; onSent?: () => void; onDrop?: () => void }) {
+function Say({ page, quote = '', thread, focus, onSent, onDrop }: { page: Page; quote?: string; thread?: string; focus?: boolean; onSent?: () => void; onDrop?: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [start] = useState(() => drafts.get(page.id, thread).text);
   const [people, setPeople] = useState<Person[]>([]);
   const [asked, setAsked] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const list = useId();
-  useEffect(() => { if (quote || thread) ref.current?.focus(); void api<Person[]>('/people').then(setPeople, () => {}); }, []);
+  const save = () => drafts.set(page.id, thread, { text: ref.current!.value, quote });
+  useEffect(() => {
+    const el = ref.current!;
+    if (start) save(); // the words it is about may be others now
+    if (focus) { el.focus(); el.setSelectionRange(start.length, start.length); }
+    void api<Person[]>('/people').then(setPeople, () => {});
+  }, []);
   const send = async () => {
     const body = ref.current!.value.trim();
     if (!body) return;
     const ok = await attempt(() => api(`/pages/${page.id}/comments`, { body: { body, quote, thread } }));
-    if (ok) { ref.current!.value = ''; onSent?.(); }
+    if (ok) { drafts.set(page.id, thread, { text: '', quote: '' }); if (ref.current) ref.current.value = ''; onSent?.(); }
   };
-  const look = () => { const el = ref.current!; const m = /(?:^|\s)@([^@\n]{0,30})$/.exec(el.value.slice(0, el.selectionStart)); setAsked(m ? m[1]!.toLowerCase() : null); setAt(0); };
+  const look = () => { save(); const el = ref.current!; const m = /(?:^|\s)@([^@\n]{0,30})$/.exec(el.value.slice(0, el.selectionStart)); setAsked(m ? m[1]!.toLowerCase() : null); setAt(0); };
   const match = asked === null ? [] : people.filter((p) => p.name.toLowerCase().includes(asked) && p.name.toLowerCase() !== asked).slice(0, 5);
-  const choose = (p: Person) => { const el = ref.current!; const end = el.selectionStart; const before = el.value.slice(0, end).replace(/@[^@\n]*$/, `@${p.name} `); el.value = before + el.value.slice(end); el.setSelectionRange(before.length, before.length); setAsked(null); };
+  const choose = (p: Person) => { const el = ref.current!; const end = el.selectionStart; const before = el.value.slice(0, end).replace(/@[^@\n]*$/, `@${p.name} `); el.value = before + el.value.slice(end); el.setSelectionRange(before.length, before.length); save(); setAsked(null); };
   const key = (e: KeyboardEvent) => {
     if (e.isComposing || e.keyCode === 229) return; // still choosing Japanese or Chinese letters. Safari only says so with 229
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); return; }
@@ -402,7 +409,7 @@ function Say({ page, quote, thread, onSent, onDrop }: { page: Page; quote?: stri
   return (
     <div class="say">
       {quote && <blockquote>{quote}<IconButton i={X} label={t('Remove quote')} onClick={onDrop} /></blockquote>}
-      <textarea ref={ref} rows={thread ? 2 : 3} placeholder={thread ? t('Reply') : t('Write a comment. Use @ to mention someone.')} aria-label={thread ? t('Reply') : t('Comment')} onInput={look} onBlur={() => setTimeout(() => setAsked(null), 150)} onKeyDown={key}
+      <textarea ref={ref} rows={thread ? 2 : 3} defaultValue={start} placeholder={thread ? t('Reply') : t('Write a comment. Use @ to mention someone.')} aria-label={thread ? t('Reply') : t('Comment')} onInput={look} onBlur={() => setTimeout(() => setAsked(null), 150)} onKeyDown={key}
         aria-autocomplete="list" aria-controls={match.length ? list : undefined} aria-activedescendant={match.length ? `${list}-${at}` : undefined} />
       {match.length > 0 && <div class="mentions" role="listbox" id={list} aria-label={t('People')}>{match.map((p, n) => <button type="button" key={p.id} role="option" id={`${list}-${n}`} aria-selected={n === at} tabIndex={-1} onMouseMove={() => setAt(n)} onMouseDown={(e) => { e.preventDefault(); choose(p); }}><Avatar who={p} size={20} />{p.name}</button>)}</div>}
       <button type="button" class="primary small" onClick={() => void send()}>{thread ? t('Reply') : t('Comment')}</button>
@@ -410,8 +417,9 @@ function Say({ page, quote, thread, onSent, onDrop }: { page: Page; quote?: stri
   );
 }
 function Reply({ page, thread }: { page: Page; thread: string }) {
-  const [on, setOn] = useState(false);
-  return on ? <Say page={page} thread={thread} onSent={() => setOn(false)} /> : <button type="button" class="link" onClick={() => setOn(true)}>{t('Reply')}</button>;
+  // An answer that was not sent yet is open again, but only the button moves the cursor there.
+  const [on, setOn] = useState<false | 'kept' | 'new'>(() => !!drafts.get(page.id, thread).text && 'kept');
+  return on ? <Say page={page} thread={thread} focus={on === 'new'} onSent={() => setOn(false)} /> : <button type="button" class="link" onClick={() => setOn('new')}>{t('Reply')}</button>;
 }
 /** Scrolls to the words of a comment. Bold text, links and code split a sentence into pieces, so this reads the page as one text and remembers which piece each letter came from. */
 function findText(quote: string) {
@@ -484,6 +492,7 @@ function Versions({ page }: { page: Page }) {
         <Dialog title={`${writers(v)}, ${exact(v.at)}`} wide>
           {error && <p class="error">{error.message}</p>}
           {v.note && <p>{v.note}</p>}
+          {d && d.title !== d.titleBefore && <p>{t('The title changed from “{0}” to “{1}”.', d.titleBefore, d.title)}</p>}
           {d && <Diff before={d.before} after={d.body} />}
           <div class="actions">{page.canManage && !newest && d && <button type="button" class="plain bad" onClick={() => confirmThen(t('Delete this version?'), t('For when something ended up here that nobody should see, such as a password. It cannot be undone. Copies of the wiki made earlier still have it.'), t('Delete version'), async () => { await api(`/pages/${page.id}/history/${v.id}`, { method: 'DELETE' }); reload(); return true; })}>{t('Delete')}</button>}<button type="button" class="plain" onClick={close}>{t('Close')}</button>{page.canEdit && !newest && d && <button type="button" class="primary" onClick={async () => { if (await attempt(() => api(`/pages/${page.id}/history/${v.id}`, { method: 'POST' }), t('The page is back to that version'))) { close(); bump(`page:${page.id}`); } }}>{t('Go back to this version')}</button>}</div>
         </Dialog>
