@@ -7,12 +7,21 @@ import { DatabaseSync } from 'node:sqlite';
 import { strToU8, zipSync } from 'fflate';
 import { Db, LATEST, MIGRATIONS } from '../src/server/db.ts';
 import { createApp } from '../src/server/app.ts';
+import { backup } from '../src/server/files.ts';
 import { claim } from '../src/server/lock.ts';
 import { Typist, until, wiki } from './helpers.ts';
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('never losing or repeating words', () => {
+  it('goes on saving once the search index has left large numbers behind in SQLite', async (t) => {
+    const w = await wiki();
+    t.after(w.stop);
+    const pages = [await w.page(w.owner, { body: 'start' }), await w.page(w.owner, { body: 'start' })];
+    for (let n = 1; n <= 30; n++) for (const p of pages) assert.equal((await w.owner.put(`/pages/${p}/body`, { body: `words ${n}` })).status, 200, `save ${n}`);
+    await until(async () => (await w.owner.get('/search?q=words%2030')).data.length === 2, 'the search finds both');
+    backup(w.db, join(w.dir, 'a-copy'));
+  });
   it('keeps the text as it is when a tab loses its connection and comes back', async (t) => {
     const w = await wiki();
     t.after(w.stop);

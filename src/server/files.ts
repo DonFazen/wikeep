@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { type Entry, ZipReader } from './zip.ts';
 import { type Access, type Actor, Fail, log } from './core.ts';
-import { type Db, newId } from './db.ts';
+import { type Db, newId, runSafely } from './db.ts';
 import type { Pages } from './pages.ts';
 import { headingId } from '../shared/text.ts';
 
@@ -175,7 +175,7 @@ export function backup(db: Db, dir: string) {
   rmSync(part, { recursive: true, force: true });
   mkdirSync(join(part, 'files'), { recursive: true });
   try {
-    db.raw.prepare('VACUUM INTO ?').run(join(part, 'wiki.db'));
+    runSafely(db.raw.prepare('VACUUM INTO ?'), join(part, 'wiki.db'));
     const made = checkCopy(part);
     let count = 0;
     let bytes = 0;
