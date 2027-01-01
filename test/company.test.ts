@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac, createSign, generateKeyPairSync } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { SMTPServer } from 'smtp-server';
 // @ts-expect-error the test directory server has no types
 import ldap from 'ldapjs';
@@ -270,6 +270,159 @@ describe('email', () => {
     assert.equal(mine.length, 1);
     assert.match(mine[0]!.text, /mentioned you on[\s\S]*Picnic[\s\S]*|Picnic/);
     assert.ok(!mine[0]!.text.includes('Layoffs'));
+  });
+});
+
+describe('emails with notices that could not be sent', () => {
+  const MINUTE = 60_000;
+  let w: Wiki, server: SMTPServer, port: number, people: People, mail: Mail, calls = 0, now = 0;
+  let how: 'works' | 'down' | 'refuses Ana' | 'reads it and refuses Ana' | 'takes it and hangs up' = 'works';
+  let got: { to: string; text: string }[] = [];
+  const member: Record<string, Awaited<ReturnType<Wiki['invite']>>> = {};
+  before(async () => {
+    w = await wiki();
+    server = new SMTPServer({
+      authOptional: true, disabledCommands: ['STARTTLS'],
+      onConnect: (_s, cb) => { calls++; cb(how === 'down' ? Object.assign(new Error('Not now'), { responseCode: 421 }) : null); },
+      onRcptTo: (a, _s, cb) => cb(how === 'refuses Ana' && a.address === 'ana@example.com' ? new Error('Nobody here') : null),
+      onData: (stream, session, cb) => {
+        let text = ''; stream.on('data', (d) => { text += d; });
+        stream.on('end', () => {
+          if (how === 'reads it and refuses Ana' && (session.envelope.rcptTo[0] as any).address === 'ana@example.com') return cb(Object.assign(new Error('Too busy'), { responseCode: 451 }));
+          got.push({ to: (session.envelope.rcptTo[0] as any).address, text: text.replace(/=\r\n/g, '') });
+          if (how === 'takes it and hangs up') for (const c of (server as any).connections) c._socket.destroy(); else cb();
+        });
+      },
+    });
+    server.on('error', () => {});
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    port = (server.server.address() as any).port;
+    people = new People(w.db);
+    member.ana = await w.invite('Ana');
+    member.ben = await w.invite('Ben');
+  });
+  after(async () => { await new Promise<void>((r) => server.close(() => r())); await w.stop(); });
+  beforeEach(async () => {
+    for (const m of Object.values(member)) await m.post('/notices/read');
+    w.db.setSetting('mail', JSON.stringify({ host: '127.0.0.1', port, secure: false, user: '', password: '', from: 'wiki@example.com' }));
+    mail = new Mail(w.db); how = 'works'; got = []; calls = 0; now = Date.now();
+  });
+  /** What the wiki does every 20 seconds, this many minutes from the start. */
+  const round = (minute: number) => mailNotices(w.db, w.app.pages, people, mail, 'https://wiki.example', -MINUTE, now + minute * MINUTE);
+  const mention = async (who: string, title: string, o: object = {}) => { const p = await w.page(w.owner, { title, ...o }); await w.owner.post(`/pages/${p}/comments`, { body: `Hi @${who}` }); return p; };
+  const sent = () => got.map((g) => g.to.split('@')[0]);
+
+  it('are sent once the server is back, and only once', async () => {
+    await mention('Ana', 'Picnic');
+    how = 'down';
+    await round(0);
+    assert.deepEqual([sent(), mail.trouble !== ''], [[], true]);
+    how = 'works';
+    await round(0.5);
+    assert.deepEqual([sent(), calls], [[], 1], 'not before a minute has passed');
+    await round(1);
+    assert.deepEqual([sent(), mail.trouble, mail.late.size], [['ana'], '', 0]);
+    assert.match(got[0]!.text, /mentioned you on[\s\S]*Picnic/);
+    for (const minute of [2, 10, 1000]) await round(minute);
+    assert.deepEqual(sent(), ['ana']);
+  });
+  it('are sent when nothing listens at first', async () => {
+    await mention('Ana', 'Nobody home');
+    const settings = w.db.setting('mail')!;
+    const closed = createServer(); await listen(closed);
+    const free = (closed.address() as any).port; await new Promise((r) => closed.close(r));
+    w.db.setSetting('mail', settings.replace(`:${port}`, `:${free}`));
+    await round(0);
+    assert.match(mail.trouble, /ECONNREFUSED/);
+    w.db.setSetting('mail', settings);
+    await round(1);
+    assert.deepEqual(sent(), ['ana']);
+  });
+  it('do not repeat what an earlier email said', async () => {
+    await mention('Ana', 'First');
+    await round(0);
+    await mention('Ana', 'Second');
+    how = 'down';
+    await round(1);
+    how = 'works';
+    await round(2);
+    assert.equal(got.length, 2);
+    assert.match(got[1]!.text, /Second/);
+    assert.doesNotMatch(got[1]!.text, /First/);
+  });
+  it('leave out what was read or taken away in the meantime', async () => {
+    const space = (await w.owner.post('/spaces', { name: 'Hidden', private: true })).data.id;
+    await w.owner.put(`/spaces/${space}/members/${await w.id(member.ana!)}`, { role: 'view' });
+    await mention('Ana', 'Layoffs', { space });
+    await mention('Ana', 'Lunch');
+    await mention('Ben', 'Lunch');
+    how = 'down';
+    await round(0); await round(0.3);
+    await w.owner.put(`/spaces/${space}/members/${await w.id(member.ana!)}`, { role: null });
+    await member.ben!.post('/notices/read');
+    how = 'works';
+    await round(5);
+    assert.deepEqual(sent(), ['ana']);
+    assert.match(got[0]!.text, /Lunch/);
+    assert.doesNotMatch(got[0]!.text, /Layoffs/);
+  });
+  it('are given up after six times, each later than the one before', async () => {
+    await mention('Ana', 'Old news');
+    how = 'down';
+    const at: number[] = [];
+    for (let minute = 0; minute < 600; minute++) {
+      const before = calls;
+      if (minute === 300) await mention('Ana', 'Fresh news');
+      await round(minute);
+      if (calls > before) at.push(minute);
+    }
+    assert.deepEqual(at.slice(0, 6), [0, 1, 5, 21, 85, 341]);
+    assert.notEqual(mail.trouble, '', 'Settings, Health shows it');
+    how = 'works';
+    await round(2000);
+    assert.deepEqual(sent(), ['ana']);
+    assert.match(got[0]!.text, /Fresh news/, 'what came later gets its own six times');
+    assert.doesNotMatch(got[0]!.text, /Old news/);
+  });
+  it('wait for one sign that the server works, not longer', async () => {
+    await mention('Ana', 'Long night');
+    how = 'down';
+    for (const minute of [0, 1, 5, 21, 85]) await round(minute);
+    how = 'works';
+    await round(90);
+    assert.deepEqual(sent(), []);
+    await mail.send('olga@example.com', 'A test', ['Hello']);
+    await round(90);
+    assert.deepEqual(sent(), ['olga', 'ana']);
+  });
+  it('ask a server that is down once per round, not once per person', async () => {
+    await mention('Ana', 'Both'); await mention('Ben', 'Both');
+    how = 'down';
+    await round(0);
+    assert.equal(calls, 1);
+    how = 'works';
+    await round(1);
+    assert.deepEqual(sent().sort(), ['ana', 'ben']);
+  });
+  for (const way of ['refuses Ana', 'reads it and refuses Ana'] as const) it(`do not hold up anyone else when the server ${way}`, async () => {
+    await mention('Ana', 'Both'); await mention('Ben', 'Both');
+    how = way;
+    await round(0);
+    assert.deepEqual(sent(), ['ben']);
+    await round(0.3);
+    assert.equal(calls, 2, 'an email that got through does not bring the refused one forward');
+    how = 'works';
+    await round(1);
+    assert.deepEqual(sent(), ['ben', 'ana']);
+  });
+  it('are not sent again when the server took the email and never answered', async () => {
+    await mention('Ana', 'Maybe');
+    how = 'takes it and hangs up';
+    await round(0);
+    assert.deepEqual([sent(), mail.trouble !== ''], [['ana'], true]);
+    how = 'works';
+    for (const minute of [1, 5, 1000]) await round(minute);
+    assert.deepEqual(sent(), ['ana']);
   });
 });
 

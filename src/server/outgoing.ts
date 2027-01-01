@@ -16,6 +16,8 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
 export class Mail {
   /** What went wrong with the last email, until one can be sent again. */
   trouble = '';
+  /** Who an email could not be sent to, when to try again, how often each notice was in an email that failed, and whether only their email was refused. */
+  late = new Map<string, { at: number; tries: Map<number, number>; refused: boolean }>();
   constructor(private db: Db) {}
   get settings() { return this.db.json('mail', NO_MAIL); }
   get on() { return !!this.settings.host && !!this.settings.from; }
@@ -23,7 +25,11 @@ export class Mail {
   async send(to: string, subject: string, lines: string[], button?: { text: string; url: string }, footer = '') {
     const m = this.settings;
     if (!this.on) throw new Fail(400, 'Email is not set up.');
-    const t = createTransport({ host: m.host, port: m.port, secure: m.secure, ...(m.user ? { auth: { user: m.user, pass: m.password } } : {}), connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
+    // Once the server has the whole message and then goes silent, nobody can know whether it will deliver it.
+    let handedOver = false;
+    const quiet = () => {};
+    const logger = { trace: quiet, debug: quiet, warn: quiet, error: quiet, fatal: quiet, info: (e: { tnx?: string }) => { if (e.tnx === 'message') handedOver = true; } };
+    const t = createTransport({ logger, host: m.host, port: m.port, secure: m.secure, ...(m.user ? { auth: { user: m.user, pass: m.password } } : {}), connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
     try {
       await t.sendMail({
         from: m.from, to, subject,
@@ -31,7 +37,13 @@ export class Mail {
         html: `<!DOCTYPE html><html><body style="margin:0;padding:32px 16px;background:#f4f4f2;font:16px/1.6 Inter,Helvetica,Arial,sans-serif;color:#151515"><div style="max-width:520px;margin:0 auto;padding:32px;background:#fff;border:1px solid #dcdcd8;border-radius:8px">${lines.map((l) => (l ? `<p style="margin:0 0 14px">${html(l)}</p>` : '')).join('')}${button ? `<p style="margin:24px 0 0"><a href="${html(button.url)}" style="display:inline-block;padding:12px 20px;border-radius:3px;background:#151515;color:#fff;font-weight:600;text-decoration:none">${html(button.text)}</a></p>` : ''}${footer ? `<p style="margin:26px 0 0;font-size:13px;color:#626260">${html(footer)}</p>` : ''}</div></body></html>`,
       });
       this.trouble = '';
-    } catch (e) { this.trouble = (e as Error).message; throw e; } finally { t.close(); }
+      // The server works again, so whoever was waiting for that does not have to wait longer.
+      for (const l of this.late.values()) if (!l.refused) l.at = 0;
+    } catch (e) {
+      this.trouble = (e as Error).message;
+      const { code, responseCode } = e as { code?: string; responseCode?: number };
+      throw Object.assign(e as Error, { refused: code === 'EENVELOPE' || code === 'EMESSAGE', mayArrive: handedOver && !responseCode });
+    } finally { t.close(); }
   }
 }
 
@@ -41,20 +53,34 @@ const SAY: Record<string, (who: string, title: string) => string> = {
   task: (w, t) => `${w} gave you a task on “${t}”`, taskdue: (_w, t) => `A task for you on “${t}” is due`, read: (w, t) => `${w} asks you to read “${t}”`,
 };
 
-/** Emails people about notices they have not seen, a few minutes later and all in one message. */
-export async function mailNotices(db: Db, pages: Pages, people: People, mail: Mail, base: string, wait = 180_000) {
+/** Emails people about notices they have not seen, a few minutes later and all in one message. What could not be sent is tried again five more times. */
+export async function mailNotices(db: Db, pages: Pages, people: People, mail: Mail, base: string, wait = 180_000, now = Date.now()) {
   if (!mail.on) return;
-  const waiting = db.all<{ user_id: string }>('SELECT DISTINCT n.user_id FROM notices n INDEXED BY notices_waiting JOIN users u ON u.id = n.user_id WHERE n.read = 0 AND n.mailed = 0 AND n.at < ? AND u.email_notices = 1 AND u.disabled = 0', Date.now() - wait);
+  const waiting = db.all<{ user_id: string }>('SELECT DISTINCT n.user_id FROM notices n INDEXED BY notices_waiting JOIN users u ON u.id = n.user_id WHERE n.read = 0 AND n.mailed = 0 AND n.at < ? AND u.email_notices = 1 AND u.disabled = 0', now - wait);
   for (const { user_id } of waiting) {
+    const late = mail.late.get(user_id);
+    if (late && late.at > now) continue;
     const user = people.byId(user_id)!;
     // Access is checked again now: a title must not reach someone who has since lost the page.
     const list = pages.notices(user).filter((n) => !n.read && !n.mailed);
+    // Before sending, so that nobody gets an email twice when the wiki stops halfway.
     db.run('UPDATE notices SET mailed = 1 WHERE user_id = ? AND read = 0', user_id);
+    mail.late.delete(user_id);
     if (!list.length) continue;
     const lines = list.slice(0, 15).map((n) => (SAY[n.kind] ?? ((_w: string, t: string) => t))(n.who?.name ?? 'Someone', n.title));
     if (list.length > 15) lines.push(`And ${list.length - 15} more.`);
-    await mail.send(user.email, lines[0]!, lines, { text: list.length === 1 ? 'Open the page' : 'See them all', url: list.length === 1 ? `${base}/p/${list[0].page}` : `${base}/notices` }, 'You can turn these emails off in Settings.')
-      .catch((e) => report.problem(`Could not email ${user.email}: ${e.message}`));
+    try {
+      await mail.send(user.email, lines[0]!, lines, { text: list.length === 1 ? 'Open the page' : 'See them all', url: list.length === 1 ? `${base}/p/${list[0].page}` : `${base}/notices` }, 'You can turn these emails off in Settings.');
+    } catch (e) {
+      const { message, refused, mayArrive } = e as Error & { refused: boolean; mayArrive: boolean };
+      const tries = new Map<number, number>();
+      if (!mayArrive) for (const n of list) { const before = late?.tries.get(n.id) ?? 0; if (before < 5) tries.set(n.id, before + 1); }
+      for (const id of tries.keys()) db.run('UPDATE notices SET mailed = 0 WHERE id = ?', id);
+      if (tries.size) mail.late.set(user_id, { at: now + 60_000 * 4 ** (Math.max(...tries.values()) - 1), tries, refused });
+      report.problem(`Could not email ${user.email}: ${message}. ${tries.size ? 'It is tried again later.' : mayArrive ? 'It may still arrive, so it is not sent again.' : 'It was tried six times and is not sent again.'}`);
+      // With the server in trouble nobody else's email gets through either, and waiting for each would hold up the messages to chat apps.
+      if (!refused) return;
+    }
   }
 }
 
