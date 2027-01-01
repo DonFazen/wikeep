@@ -483,6 +483,17 @@ export class Pages {
     this.treeChanged(p.space_id, [id]);
     return files;
   }
+  /** Deletes for good everything in the trash of a space that this person may delete. What went in after `until` stays, because they have not seen it. Returns the ids of the files. */
+  eraseAll(actor: Actor, space: string, until = Date.now()): string[] {
+    const ids = this.trashed(actor, space).filter((p) => p.at <= until).map((p) => p.id as string);
+    if (!ids.length) return [];
+    const files = this.db.tx(() => this.db.all<PageRow>(`SELECT * FROM pages WHERE id IN ${LIST}`, JSON.stringify(ids)).flatMap((p) => {
+      log(this.db, actor, 'page.erased', this.publicName(p));
+      return this.eraseNow(p.id);
+    }));
+    this.treeChanged(space, ids);
+    return files;
+  }
   /** Deletes for good what has been in the trash for this many days. Returns the ids of the files that belonged to it. */
   emptyTrash(days: number, now = Date.now()): string[] {
     const old = this.db.all<PageRow>('SELECT p.* FROM pages p INDEXED BY pages_trash WHERE p.trash_root IS NOT NULL AND p.trash_root = p.id AND p.trashed_at < ?', now - days * 86_400_000);

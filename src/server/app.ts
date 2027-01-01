@@ -779,6 +779,7 @@ export function createApp(db: Db, opts: Options) {
   on('GET', '/api/spaces/:id/map', (c) => readers.map(c.actor, c.p[0]!));
   on('GET', '/api/spaces/:id/tree', (c) => pages.treeAnswer(c.actor, c.p[0]!));
   on('GET', '/api/spaces/:id/trash', (c) => pages.trashed(c.actor, c.p[0]!));
+  on('DELETE', '/api/spaces/:id/trash', (c) => { full(c.actor); files.remove(pages.eraseAll(c.actor, c.p[0]!, Number(c.url.searchParams.get('until')) || undefined)); return { ok: true }; });
   on('GET', '/api/spaces/:id/export', async (c) => {
     if (access.needSpace(c.actor, c.p[0]!, 1) < 3 && people.rules.exports === 'managers') throw new Fail(403, 'Only people who manage this space can export it.');
     const name = db.get<any>('SELECT name FROM spaces WHERE id = ?', c.p[0]!)!.name;

@@ -1098,6 +1098,24 @@ try {
     assert.equal(isReal(called[0].headers, `${called[0].body} `, hook.secret), false);
     assert.deepEqual(Object.keys(JSON.parse(called[0].body)), Object.keys(JSON.parse(code('email-and-chat', 'json')[0])));
   });
+  await step('empties the trash of a space, after saying how many pages that is', async () => {
+    const top = await make('Old plans', 'Not needed.');
+    const space = (await send('/me', undefined, 'GET')).spaces[0].id;
+    await send('/pages', { space, title: 'Older plans', parent: top });
+    await send(`/pages/${top}`, undefined, 'DELETE');
+    const rows = (await send(`/spaces/${space}/trash`, undefined, 'GET')).reduce((n, p) => n + 1 + p.inside, 0);
+    await olga.goto(`${base}/space/${space}/trash`);
+    await olga.getByRole('button', { name: 'Empty the trash' }).click();
+    const ask = olga.getByRole('dialog', { name: `Delete ${rows} pages forever?` });
+    await ask.waitFor();
+    await shot(olga, 'empty-trash');
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await olga.locator('.row', { hasText: 'Old plans' }).waitFor();
+    await olga.getByRole('button', { name: 'Empty the trash' }).click();
+    await ask.getByRole('button', { name: 'Delete forever' }).click();
+    await olga.getByText('The trash is empty.').waitFor();
+    assert.equal(await olga.getByRole('button', { name: 'Empty the trash' }).count(), 0);
+  });
   await step('links to a page with an awkward title', async () => {
     const target = await make('Notes in C:\\old\\', 'Hello from the odd one.');
     await olga.goto(`${base}/p/${await make('Where to look', 'Start:')}?edit`);
