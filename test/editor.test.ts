@@ -3,6 +3,7 @@ import { it } from 'node:test';
 import { LanguageDescription } from '@codemirror/language';
 import { highlightTree, classHighlighter } from '@lezer/highlight';
 import { LANGS } from '../src/client/languages.ts';
+import { spreadsheetTable } from '../src/client/spreadsheet.ts';
 
 const find = (name: string) => LanguageDescription.matchLanguageName(LANGS, name, false);
 
@@ -29,4 +30,23 @@ it('colors code in the editor by the name after the backticks', async () => {
     highlightTree(parser.parse(text), classHighlighter, (_from, _to, classes) => { if (classes.includes('tok-keyword')) keywords++; });
     assert.ok(keywords, `${name}: ${text}`);
   }
+});
+
+it('turns cells pasted from a spreadsheet into a table', () => {
+  assert.equal(spreadsheetTable('Name\tAge\nAda\t36\nGrace\t85\n'), '| Name | Age |\n| --- | --- |\n| Ada | 36 |\n| Grace | 85 |');
+  assert.equal(spreadsheetTable('A\tB\r\n1\t2\r\n'), '| A | B |\n| --- | --- |\n| 1 | 2 |');
+  // A short row is padded out to the widest row.
+  assert.equal(spreadsheetTable('A\tB\tC\n1\t2'), '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 |  |');
+});
+
+it('keeps a pipe inside a pasted cell from breaking the table', () => {
+  assert.equal(spreadsheetTable('A\tB\nx|y\tz'), '| A | B |\n| --- | --- |\n| x\\|y | z |');
+});
+
+it('leaves an ordinary paste alone', () => {
+  assert.equal(spreadsheetTable('just some words'), null);
+  assert.equal(spreadsheetTable('one\trow only'), null);
+  assert.equal(spreadsheetTable('A\tB\nno tabs on this line'), null);
+  assert.equal(spreadsheetTable(''), null);
+  assert.equal(spreadsheetTable('\tif (x) {\n\t\treturn;\n\t}'), null);
 });
