@@ -34,7 +34,7 @@ try {
   await wait(() => /setup\?code=/.test(out), 'server start');
   const link = /http:\S+setup\?code=\S+/.exec(out)[0];
   const olga = await person();
-  const base = 'http://localhost:4699';
+  const base = new URL(link).origin;
   let shared;
 
   await step('sets up a new wiki', async () => {
@@ -411,8 +411,59 @@ try {
   others.push(outside);
   await new Promise((r) => outside.listen(4698, r));
   const send = (path, body, method = 'POST') => olga.evaluate(async ([p, b, m]) => { const r = await fetch(`/api${p}`, { method: m, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); }, [path, body, method]);
-  const make = (title, body) => olga.evaluate(async ([t, b]) => { const post = (p, x) => fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }).then((r) => r.json()); const space = (await fetch('/api/me').then((r) => r.json())).spaces[0].id; return (await post('/api/pages', { space, title: t, body: b })).id; }, [title, body]);
+  const make = async (title, body, parent) => {
+    const space = await olga.evaluate(() => fetch('/api/me').then((r) => r.json()).then((me) => me.spaces[0].id));
+    return (await send('/pages', { space, parent, title, body })).id;
+  };
 
+  await step('navigates headings on a public link and its child pages', async () => {
+    const root = await make('Field handbook', '# Welcome\n\n#### Contents');
+    const gap = 'A paragraph on the shared page.\n\n'.repeat(35);
+    const child = await make('Field chapter', `## Café\n\n${gap}### Café\n\n${gap}`, root);
+    await make('Brief note', '# Only heading', root);
+    await make('Plain note', 'Just a paragraph.', root);
+    const { link } = await send(`/pages/${root}/shares`, { subpages: true });
+    const reader = await person({ reducedMotion: 'reduce' });
+    reader.context().setDefaultTimeout(10_000);
+    await reader.goto(link);
+    const outline = reader.getByRole('navigation', { name: 'On this page' });
+    const tree = reader.getByRole('navigation', { name: 'Pages', exact: true });
+    await outline.waitFor();
+    assert.deepEqual(await outline.getByRole('link').allTextContents(), ['Welcome', 'Contents']);
+    await outline.getByRole('link', { name: 'Contents' }).click();
+    assert.equal(new URL(reader.url()).hash, '#contents');
+    await tree.getByRole('link', { name: 'Field chapter' }).click();
+    const section = outline.getByRole('link', { name: 'Café', exact: true }).nth(1);
+    await section.waitFor();
+    assert.deepEqual(await outline.getByRole('link').allTextContents(), ['Café', 'Café']);
+    const address = await section.evaluate((a) => a.href);
+    assert.equal(new URL(address).searchParams.get('page'), child);
+    assert.equal(decodeURIComponent(new URL(address).hash), '#café-1');
+    await section.press('Enter');
+    await reader.waitForURL(address);
+    assert.equal(await reader.evaluate(() => document.activeElement.id), 's-café-1');
+    const atHeading = (p) => p.waitForFunction(() => {
+      const y = document.getElementById('s-café-1')?.getBoundingClientRect().top;
+      return y >= 0 && y < innerHeight;
+    });
+    await atHeading(reader);
+    const fresh = await reader.context().newPage();
+    await fresh.goto(address);
+    await atHeading(fresh);
+    await fresh.close();
+    await reader.setViewportSize({ width: 375, height: 700 });
+    await outline.waitFor({ state: 'hidden' });
+    assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await tree.getByRole('link', { name: 'Brief note' }).click();
+    await reader.getByRole('heading', { name: 'Only heading', exact: false }).waitFor();
+    await reader.setViewportSize({ width: 1380, height: 860 });
+    assert.equal(await outline.count(), 0);
+    await tree.getByRole('link', { name: 'Plain note' }).click();
+    await reader.getByText('Just a paragraph.', { exact: true }).waitFor();
+    assert.equal(await outline.count(), 0);
+    await reader.context().close();
+    await send(`/pages/${root}`, undefined, 'DELETE');
+  });
   await step('ticks the visible checkbox after hidden task examples', async () => {
     const body = [
       '<!--', '- [ ] Hidden 2027-01-01', '-->', '',
@@ -940,6 +991,28 @@ try {
     await box.press('ControlOrMeta+Enter');
     await thread('No storage').waitFor();
     assert.equal(await box.inputValue(), '');
+  });
+  await step('keeps letters in order when someone types as soon as a comment box opens', async () => {
+    const id = await make('Fast', 'Text');
+    await olga.evaluate((page) => fetch(`/api/pages/${page}/comments`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body: 'A thread' }) }), id);
+    await olga.goto(`${base}/p/${id}`);
+    await olga.getByRole('button', { name: /^Comments/ }).click();
+    await olga.locator('.thread').getByRole('button', { name: 'Reply' }).evaluate((button) => new Promise((done) => {
+      const panel = button.closest('.thread');
+      // The first letter comes in the same moment as the box.
+      new MutationObserver((_, seen) => {
+        const box = panel.querySelector('textarea');
+        if (!box) return;
+        seen.disconnect();
+        box.focus();
+        document.execCommand('insertText', false, 'O');
+        done();
+      }).observe(panel, { childList: true, subtree: true });
+      button.click();
+    }));
+    await olga.waitForTimeout(300);
+    await olga.keyboard.type('ne');
+    assert.equal(await olga.locator('.thread').getByRole('textbox', { name: 'Reply' }).inputValue(), 'One');
   });
   await step('chooses a person to mention with the keyboard', async () => {
     const id = await make('Mentions', 'Text');
