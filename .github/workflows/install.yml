@@ -1,0 +1,43 @@
+name: Install commands
+# Runs the install commands from the README on real machines, when they change or by hand.
+on:
+  push: { paths: [install.ps1, install.sh, .github/workflows/install.yml] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows PowerShell, usable in the same window
+        shell: powershell
+        run: |
+          Get-Content install.ps1 -Raw | iex
+          wikeep --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Command Prompt, a second time
+        shell: cmd
+        run: |
+          powershell -ExecutionPolicy ByPass -c "Get-Content install.ps1 -Raw | iex" || exit /b 1
+          "%USERPROFILE%\.local\bin\wikeep" --version || exit /b 1
+      - name: npm in PowerShell
+        shell: powershell
+        run: |
+          npx -y @uniqueoss/wikeep --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npm install -g @uniqueoss/wikeep
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: npm in Command Prompt
+        shell: cmd
+        run: |
+          call npx -y @uniqueoss/wikeep --version || exit /b 1
+          call npm install -g @uniqueoss/wikeep || exit /b 1
+  unix:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh < install.sh && "$HOME/.local/bin/wikeep" --version
+      - run: npx -y @uniqueoss/wikeep --version
