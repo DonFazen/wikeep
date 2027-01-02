@@ -230,3 +230,16 @@ export class People {
 export function log(db: Db, actor: { user: { id: string } } | null, action: string, detail = '', ip = '') {
   db.run('INSERT INTO activity (at, user_id, action, detail, ip) VALUES (?, ?, ?, ?, ?)', Date.now(), actor?.user.id ?? null, action, detail.slice(0, 500), ip);
 }
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+const clock = (zone: string) => {
+  let c = clocks.get(zone);
+  if (!c) clocks.set(zone, c = new Intl.DateTimeFormat('en', { timeZone: zone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }));
+  return c;
+};
+export const knownZone = (zone: unknown): zone is string => { try { return typeof zone === 'string' && !!clock(zone); } catch { return false; } };
+/** Which day it is in a time zone, like 2027-02-28. Someone without one gets the zone of the server. */
+export const dayIn = (zone: string, now = Date.now()) => {
+  const p = Object.fromEntries(clock(knownZone(zone) ? zone : '').formatToParts(now).map((x) => [x.type, x.value]));
+  return `${p['year']}-${p['month']}-${p['day']}`;
+};

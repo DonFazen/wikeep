@@ -517,7 +517,7 @@ export function createApp(db: Db, opts: Options) {
   });
 
   // people
-  on('GET', '/api/people/:id', (c) => pages.person(c.actor, c.p[0]!));
+  on('GET', '/api/people/:id', (c) => pages.person(c.actor, c.p[0]!, c.url.searchParams.get('zone') ?? undefined));
   on('GET', '/api/people', (c) => {
     const everyone = c.actor.user.role !== 'guest';
     const admin = isAdmin(c.actor);

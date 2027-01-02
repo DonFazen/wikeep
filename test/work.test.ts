@@ -173,6 +173,80 @@ describe('the day it is for each person', () => {
     assert.equal((await w.owner.del(`/people/${id}`)).status, 200);
     assert.equal(w.db.get<any>('SELECT zone FROM users WHERE id = ?', id)!.zone, '');
   });
+  it('places edits in the year view on the reader’s own day, across zones and summer time', async () => {
+    const [ina, cal, utc] = [await from('InaYear', 'Asia/Kolkata'), await from('CalYear', 'America/Los_Angeles'), await from('UtcYear', 'UTC')];
+    const writer = await w.invite('WriterYear');
+    const writerId = await w.id(writer);
+    const pageId = await w.page(writer, { title: 'Notes', body: 'first' });
+    w.db.run('DELETE FROM revisions WHERE page_id = ?', pageId);
+
+    // Pick recent UTC dates well inside the 366-day window so the test stays valid in any year.
+    const recent = new Date(Date.now() - 10 * 86_400_000);
+    const y = recent.getUTCFullYear(), m = recent.getUTCMonth(), d = recent.getUTCDate();
+    // 20:00Z is 01:30 the next day in India (UTC+5:30), still the same day in UTC and California.
+    const indiaEarly = Date.UTC(y, m, d, 20, 0, 0);
+    // 01:30Z is 17:30/18:30 the day before in California (UTC-8/-7), same day in UTC and India.
+    const caliEvening = Date.UTC(y, m, d + 4, 1, 30, 0);
+    // Two edits on the same day in California (10:00 and 22:00 local) that straddle UTC midnight.
+    const caliMorning = Date.UTC(y, m, d + 6, 18, 0, 0);
+    const caliLate = Date.UTC(y, m, d + 7, 5, 30, 0);
+
+    for (const at of [indiaEarly, caliEvening, caliMorning, caliLate]) {
+      w.db.run("INSERT INTO revisions (page_id, title, body, user_id, via, note, started_at, saved_at) VALUES (?, 'Notes', 'x', ?, 'web', '', ?, ?)", pageId, writerId, at, at);
+    }
+
+    const expected = (zone: string) => {
+      const map = new Map<string, number>();
+      for (const at of [indiaEarly, caliEvening, caliMorning, caliLate]) {
+        const key = dayIn(zone, at);
+        map.set(key, (map.get(key) ?? 0) + 1);
+      }
+      return [...map].map(([day, c]) => ({ day, c }));
+    };
+
+    const inaDays = (await ina.get(`/people/${writerId}`)).data.days;
+    const calDays = (await cal.get(`/people/${writerId}`)).data.days;
+    const utcDays = (await utc.get(`/people/${writerId}`)).data.days;
+
+    assert.deepEqual(inaDays, expected('Asia/Kolkata'), 'zone ahead of UTC');
+    assert.deepEqual(calDays, expected('America/Los_Angeles'), 'zone behind UTC');
+    assert.deepEqual(utcDays, expected('UTC'), 'UTC baseline');
+    // Confirm the edits actually moved across day boundaries relative to UTC.
+    assert.notEqual(dayIn('Asia/Kolkata', indiaEarly), dayIn('UTC', indiaEarly));
+    assert.notEqual(dayIn('America/Los_Angeles', caliEvening), dayIn('UTC', caliEvening));
+    assert.equal(calDays.find((x: any) => x.day === dayIn('America/Los_Angeles', caliMorning))?.c, 2, 'two edits on one California day stay together');
+
+    // Explicit ?zone overrides the saved zone; an unknown zone falls back to the reader’s saved zone.
+    assert.deepEqual((await cal.get(`/people/${writerId}?zone=Asia%2FKolkata`)).data.days, expected('Asia/Kolkata'));
+    assert.deepEqual((await cal.get(`/people/${writerId}?zone=Mars%2FOlympus`)).data.days, expected('America/Los_Angeles'));
+
+    // Summer time (DST) transitions in America/Los_Angeles: spring forward (2026-03-08) and fall back (2026-11-01).
+    const dstPage = await w.page(writer, { title: 'DST', body: 'dst' });
+    w.db.run('DELETE FROM revisions WHERE page_id = ?', dstPage);
+    w.db.run('DELETE FROM revisions WHERE page_id = ?', pageId);
+    const dstTimes = [
+      Date.parse('2026-03-08T07:30:00Z'), // 2026-03-07 23:30 PST (before spring forward)
+      Date.parse('2026-03-09T06:30:00Z'), // 2026-03-08 23:30 PDT (spring-forward day, 23 h)
+      Date.parse('2026-03-09T07:30:00Z'), // 2026-03-09 00:30 PDT (after spring forward)
+      Date.parse('2026-11-01T06:30:00Z'), // 2026-10-31 23:30 PDT (before fall back)
+      Date.parse('2026-11-01T07:30:00Z'), // 2026-11-01 00:30 PDT (start of 25 h fall-back day)
+      Date.parse('2026-11-02T07:30:00Z'), // 2026-11-01 23:30 PST (end of 25 h fall-back day)
+      Date.parse('2026-11-02T08:30:00Z'), // 2026-11-02 00:30 PST (after fall back)
+    ];
+    for (const at of dstTimes) {
+      w.db.run("INSERT INTO revisions (page_id, title, body, user_id, via, note, started_at, saved_at) VALUES (?, 'DST', 'x', ?, 'web', '', ?, ?)", dstPage, writerId, at, at);
+    }
+    const calUser = w.db.get<any>('SELECT id, email, name, role, color, disabled, created_at FROM users WHERE id = ?', await w.id(cal))!;
+    const dstResult = w.app.pages.person({ user: calUser, via: 'web', scope: 'full' }, writerId, undefined, Date.parse('2026-12-01T12:00:00Z'));
+    assert.deepEqual(dstResult.days, [
+      { day: '2026-03-07', c: 1 },
+      { day: '2026-03-08', c: 1 },
+      { day: '2026-03-09', c: 1 },
+      { day: '2026-10-31', c: 1 },
+      { day: '2026-11-01', c: 2 },
+      { day: '2026-11-02', c: 1 },
+    ]);
+  });
 });
 
 describe('pages people are asked to read', () => {
