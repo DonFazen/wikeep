@@ -555,6 +555,40 @@ describe('chat apps, webhooks and Ask', () => {
     assert.equal(got[0]!.headers.authorization, 'Bearer aikey');
     assert.ok(!JSON.stringify((await w.owner.get('/admin')).data).includes('aikey'));
   });
+  it('ends the request to the AI service when someone stops the answer or leaves', async () => {
+    let asked = 0, hold = true, ended!: () => void;
+    const end = new Promise<void>((r) => { ended = r; });
+    const slow = createServer((_req, res) => {
+      asked++;
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Twenty ' } }] })}\n\n`);
+      if (hold) res.on('close', ended); else res.end('data: [DONE]\n\n');
+    });
+    await w.owner.put('/admin/ask', { url: `${await listen(slow)}/v1`, model: 'm' });
+    const ask = (signal?: AbortSignal) => w.owner.raw('/api/ask', { method: 'POST', body: JSON.stringify({ question: 'holiday' }), headers: { 'content-type': 'application/json' }, signal });
+    try {
+      const writing = new AbortController();
+      const reader = (await ask(writing.signal)).body!.pipeThrough(new TextDecoderStream()).getReader();
+      for (let text = ''; !text.includes('Twenty'); ) text += (await reader.read()).value;
+      writing.abort();
+      await end;
+      assert.equal(asked, 1);
+
+      // In a large wiki, finding the pages takes a while. Whoever leaves before that is done costs nothing at all.
+      hold = false;
+      const pages = w.app.pages as any, related = pages.related, looking = new AbortController();
+      let found!: () => void;
+      const gone = new Promise<void>((r) => w.app.server.once('request', (_req, res) => res.once('close', r)));
+      const started = new Promise<void>((r) => { pages.related = async (...a: unknown[]) => { r(); await new Promise<void>((f) => { found = f; }); return related.apply(pages, a); }; });
+      const left = assert.rejects(ask(looking.signal));
+      await started;
+      pages.related = related;
+      looking.abort();
+      await Promise.all([left, gone]);
+      found();
+      assert.match(await (await ask()).text(), /"done":true/, 'the next question works');
+      assert.equal(asked, 2);
+    } finally { slow.closeAllConnections(); slow.close(); }
+  });
 });
 
 describe('groups, reactions and settings', () => {

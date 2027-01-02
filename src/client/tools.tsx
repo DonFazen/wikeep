@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronLeft, ChevronRight, FileText, Network, Printer } from 'lucide';
+import { ArrowUp, ChevronLeft, ChevronRight, CircleStop, FileText, Network, Printer } from 'lucide';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Page, ApiError, ago, api, count, day, go, language, pagePath, state, t, tx, use, useLoad } from './lib.ts';
 import { MapSize } from './mapsize.tsx';
@@ -7,21 +7,23 @@ import { link } from './shell.tsx';
 import { Avatar, Check, Dialog, Emoji, Form, Icon, IconButton, close, px } from './ui.tsx';
 
 // ---------- questions answered from the wiki ----------
-interface Turn { q: string; a: string; pages: { n: number; id: string; title: string; icon: string; space: string; due: boolean }[]; error?: string; done?: boolean }
+interface Turn { q: string; a: string; pages: { n: number; id: string; title: string; icon: string; space: string; due: boolean }[]; error?: string; done?: boolean; stopped?: boolean }
 export function Ask({ first }: { first: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
+  const writing = useRef<AbortController | null>(null);
   const run = async (q: string) => {
     if (!q.trim() || busy) return;
     setBusy(true);
+    const { signal } = (writing.current = new AbortController());
     const before = turns.filter((x) => x.done).map(({ q: a, a: b }) => ({ q: a, a: b }));
     const change = (f: (x: Turn) => Turn) => setTurns((l) => [...l.slice(0, -1), f(l.at(-1)!)]);
     setTurns((l) => [...l, { q, a: '', pages: [] }]);
     try {
-      const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q, before }) });
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q, before }), signal });
       if (!r.ok || !r.body) throw new ApiError(r.status, t((await r.json().catch(() => ({}))).error ?? 'Something went wrong. Try again.'));
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = '';
@@ -39,31 +41,36 @@ export function Ask({ first }: { first: string }) {
           if (e.done) change((x) => ({ ...x, done: true }));
         }
       }
-    } catch (e) { change((x) => ({ ...x, error: (e as Error).message })); }
+    } catch (e) { change((x) => signal.aborted ? { ...x, stopped: !x.done } : { ...x, error: (e as Error).message }); }
     setBusy(false);
     box.current?.focus();
   };
   useEffect(() => { if (first && !asked.current) { asked.current = true; void run(first); } else box.current?.focus(); }, []);
+  useEffect(() => () => writing.current?.abort(), []);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [turns]);
-  const send = () => { const el = box.current!; const q = el.value; el.value = ''; void run(q); };
+  const send = () => { if (busy) return; const el = box.current!; const q = el.value; el.value = ''; void run(q); };
   return (
     <div class="sheet ask">
       <h1>{t('Ask the wiki')}</h1>
       <p class="lead">{t('Answers come only from pages you can open, with links to check them.')}</p>
       {turns.map((x, i) => {
         const cited = new Set([...x.a.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
-        const shown = x.done ? x.pages.filter((p) => cited.has(p.n)) : [];
+        const shown = x.done || x.stopped ? x.pages.filter((p) => cited.has(p.n)) : [];
         const body = x.a.replace(/\[(\d+)\](?!\()/g, (m, n) => { const p = x.pages.find((y) => y.n === Number(n)); return p ? `[${n}](/p/${p.id})` : m; });
         return (
           <section class="turn" key={i}>
             <h2>{x.q}</h2>
-            {body ? <Prose body={body} /> : !x.error && <p class="empty" role="status">{x.pages.length ? count(x.pages.length, 'Reading {0} page…', 'Reading {0} pages…') : t('Looking through the wiki…')}</p>}
+            {body ? <Prose body={body} /> : !x.error && !x.stopped && <p class="empty" role="status">{x.pages.length ? count(x.pages.length, 'Reading {0} page…', 'Reading {0} pages…') : t('Looking through the wiki…')}</p>}
             {x.error && <p class="error" role="alert">{x.error}</p>}
+            {x.stopped && <p class="quiet" role="status">{t('You stopped this answer.')}</p>}
             {shown.length > 0 && <div class="cited">{shown.map((p) => <a key={p.n} {...link(pagePath(p))}><b>{p.n}</b><Emoji icon={p.icon} fallback={<Icon i={FileText} size={14} />} />{p.title}{p.due && <span class="due-dot due" title={t('Needs a check')} />}</a>)}</div>}
           </section>
         );
       })}
-      <div class="ask-in"><textarea ref={box} rows={2} aria-label={t('Your question')} placeholder={turns.length ? t('Ask something else') : t('How many days of holiday do we get?')} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }} /><button type="button" class="primary" disabled={busy} aria-label={t('Ask')} onClick={send}><Icon i={ArrowUp} size={17} /></button></div>
+      <div class="ask-in"><textarea ref={box} rows={2} aria-label={t('Your question')} placeholder={turns.length ? t('Ask something else') : t('How many days of holiday do we get?')} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }} />{busy
+        // The second click of a double click on Ask lands here, and must not stop the answer it just asked for.
+        ? <button type="button" class="primary" aria-label={t('Stop the answer')} title={t('Stop the answer')} onClick={(e) => { if (e.detail < 2) writing.current?.abort(); }}><Icon i={CircleStop} size={17} /></button>
+        : <button type="button" class="primary" aria-label={t('Ask')} onClick={send}><Icon i={ArrowUp} size={17} /></button>}</div>
       <div ref={end} />
     </div>
   );
