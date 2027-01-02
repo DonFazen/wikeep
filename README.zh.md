@@ -46,54 +46,59 @@ npx @uniqueoss/wikeep
 - **软件包:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
 - **所有版本:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
-### 免安装试用
+### 一条命令，无需其他准备
 
-```sh
-npx @uniqueoss/wikeep            # npm
-pnpm dlx @uniqueoss/wikeep       # pnpm
-bun x @uniqueoss/wikeep          # Bun
-uvx wikeep                       # uv
-pipx run wikeep                  # pipx
-```
-
-### 长期安装
-
-```sh
-npm install -g @uniqueoss/wikeep   # npm
-uv tool install wikeep             # uv
-pipx install wikeep                # pipx
-pip install wikeep                 # pip
-```
-
-### 电脑上还什么都没装
-
-不需要 Node.js，也不需要 Python。这里使用 [uv](https://docs.astral.sh/uv/)，它会带来所需的一切。
-
-macOS 和 Linux:
-
-```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+在没有 Node.js 和 Python 的电脑上也能用。Wikeep 需要的一切都会自动带上。想更新时再运行一次即可。
 
 Windows（PowerShell）:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-然后在新的终端窗口中：
+Windows（命令提示符）:
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
+```
+
+macOS 和 Linux（终端）:
 
 ```sh
-uv tool install wikeep
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
+```
+
+然后启动。如果找不到命令，请先打开一个新的终端窗口。
+
+```sh
 wikeep
 ```
 
+### 免安装试用
+
+| 使用 | 命令 |
+| --- | --- |
+| npm | `npx @uniqueoss/wikeep` |
+| pnpm | `pnpm dlx @uniqueoss/wikeep` |
+| Bun | `bun x @uniqueoss/wikeep` |
+| uv | `uvx wikeep` |
+| pipx | `pipx run wikeep` |
+
+### 长期安装
+
+| 使用 | 命令 |
+| --- | --- |
+| npm | `npm install -g @uniqueoss/wikeep` |
+| uv | `uv tool install wikeep` |
+| pipx | `pipx install wikeep` |
+| pip | `pip install wikeep` |
+
 ### Docker
 
-```sh
-docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep                       # Docker Hub
-docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep        # GitHub
-```
+| 使用 | 命令 |
+| --- | --- |
+| Docker Hub | `docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep` |
+| GitHub | `docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep` |
 
 ### 直接下载
 
@@ -181,14 +186,14 @@ docker pull uniqueoss/wikeep
 
 长期安装：
 
-```
-npm install -g @uniqueoss/wikeep
-wikeep                          # http://localhost:4600，数据在 ~/.wikeep
-wikeep --port 8080 --data ./wiki
-wikeep --wifi                   # 私密：同一 Wi-Fi 或办公网络中的人
-wikeep --share                  # 公开：通过 Cloudflare 生成随处可用的链接
-wikeep --help
-```
+| 命令 | 作用 |
+| --- | --- |
+| `npm install -g @uniqueoss/wikeep` |  |
+| `wikeep` | http://localhost:4600，数据在 ~/.wikeep |
+| `wikeep --port 8080 --data ./wiki` |  |
+| `wikeep --wifi` | 私密：同一 Wi-Fi 或办公网络中的人 |
+| `wikeep --share` | 公开：通过 Cloudflare 生成随处可用的链接 |
+| `wikeep --help` |  |
 
 首次启动会显示一个带设置码的链接，因此只有你能认领这个 Wiki。
 
@@ -200,10 +205,10 @@ docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep
 
 首次运行会显示设置链接。页面保存在 `wikeep` 卷中。要让它在后台持续运行，请在本仓库的克隆中使用 Compose：
 
-```
-docker compose up -d
-docker compose logs wikeep          # 显示设置链接
-```
+| 命令 | 作用 |
+| --- | --- |
+| `docker compose up -d` |  |
+| `docker compose logs wikeep` | 显示设置链接 |
 
 **供团队使用，部署在域名上。** 把它放在任何能转发 WebSocket 的 HTTPS 代理后面，并告诉它自己的地址：
 
@@ -215,10 +220,10 @@ wikeep --url https://wiki.example.com --behind-proxy
 
 **备份。** 有人正在写作时也可以安全运行：
 
-```
-wikeep backup ./backup-monday       # 完整副本，可直接用 --data 启动
-wikeep export ./pages               # 每个页面一个 Markdown 文件
-```
+| 命令 | 作用 |
+| --- | --- |
+| `wikeep backup ./backup-monday` | 完整副本，可直接用 --data 启动 |
+| `wikeep export ./pages` | 每个页面一个 Markdown 文件 |
 
 你也可以在**设置 → Wiki** 中开启每日副本，并发送到任何兼容 S3 的存储，还可以用密码短语加密。
 

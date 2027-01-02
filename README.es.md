@@ -46,54 +46,59 @@ Esa es toda la instalación. No hay base de datos, servidor de búsqueda ni cach
 - **Paquetes:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
 - **Todas las versiones:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
-### Probarlo sin instalar
+### Un solo comando, sin nada más
 
-```sh
-npx @uniqueoss/wikeep            # npm
-pnpm dlx @uniqueoss/wikeep       # pnpm
-bun x @uniqueoss/wikeep          # Bun
-uvx wikeep                       # uv
-pipx run wikeep                  # pipx
-```
-
-### Dejarlo instalado
-
-```sh
-npm install -g @uniqueoss/wikeep   # npm
-uv tool install wikeep             # uv
-pipx install wikeep                # pipx
-pip install wikeep                 # pip
-```
-
-### Un ordenador sin nada instalado
-
-No hace falta Node.js ni Python. Esto usa [uv](https://docs.astral.sh/uv/), que trae todo lo necesario.
-
-macOS y Linux:
-
-```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+Funciona en un ordenador sin Node.js ni Python. Todo lo que Wikeep necesita viene incluido. Ejecútalo otra vez cuando quieras actualizar.
 
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-Después, en una ventana de terminal nueva:
+Windows (Símbolo del sistema):
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
+```
+
+macOS y Linux (Terminal):
 
 ```sh
-uv tool install wikeep
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
+```
+
+Después, arráncalo. Si no se encuentra el comando, abre primero una ventana de terminal nueva.
+
+```sh
 wikeep
 ```
 
+### Probarlo sin instalar
+
+| Con | Comando |
+| --- | --- |
+| npm | `npx @uniqueoss/wikeep` |
+| pnpm | `pnpm dlx @uniqueoss/wikeep` |
+| Bun | `bun x @uniqueoss/wikeep` |
+| uv | `uvx wikeep` |
+| pipx | `pipx run wikeep` |
+
+### Dejarlo instalado
+
+| Con | Comando |
+| --- | --- |
+| npm | `npm install -g @uniqueoss/wikeep` |
+| uv | `uv tool install wikeep` |
+| pipx | `pipx install wikeep` |
+| pip | `pip install wikeep` |
+
 ### Docker
 
-```sh
-docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep                       # Docker Hub
-docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep        # GitHub
-```
+| Con | Comando |
+| --- | --- |
+| Docker Hub | `docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep` |
+| GitHub | `docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep` |
 
 ### Descarga directa
 
@@ -181,14 +186,14 @@ Necesitas [Node.js](https://nodejs.org) 18 o posterior. Wikeep funciona con 22.1
 
 Para dejarlo instalado:
 
-```
-npm install -g @uniqueoss/wikeep
-wikeep                          # http://localhost:4600, datos en ~/.wikeep
-wikeep --port 8080 --data ./wiki
-wikeep --wifi                   # privado: personas en la misma Wi-Fi o red de oficina
-wikeep --share                  # público: un enlace que funciona desde cualquier lugar, a través de Cloudflare
-wikeep --help
-```
+| Comando | Qué hace |
+| --- | --- |
+| `npm install -g @uniqueoss/wikeep` |  |
+| `wikeep` | http://localhost:4600, datos en ~/.wikeep |
+| `wikeep --port 8080 --data ./wiki` |  |
+| `wikeep --wifi` | privado: personas en la misma Wi-Fi o red de oficina |
+| `wikeep --share` | público: un enlace que funciona desde cualquier lugar, a través de Cloudflare |
+| `wikeep --help` |  |
 
 El primer arranque muestra un enlace con un código de configuración, para que solo tú puedas hacerte con el wiki.
 
@@ -200,10 +205,10 @@ docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep
 
 La primera ejecución muestra el enlace de configuración. Las páginas se guardan en el volumen `wikeep`. Para que siga funcionando en segundo plano, usa Compose desde un clon de este repositorio:
 
-```
-docker compose up -d
-docker compose logs wikeep          # muestra el enlace de configuración
-```
+| Comando | Qué hace |
+| --- | --- |
+| `docker compose up -d` |  |
+| `docker compose logs wikeep` | muestra el enlace de configuración |
 
 **Para tu equipo, en un dominio.** Ponlo detrás de cualquier proxy HTTPS que deje pasar WebSockets e indícale su dirección:
 
@@ -215,10 +220,10 @@ Con [Caddy](https://caddyserver.com) es una sola línea: `wiki.example.com { rev
 
 **Copias de seguridad.** Se pueden hacer mientras la gente escribe:
 
-```
-wikeep backup ./backup-monday       # una copia completa, lista para arrancar con --data
-wikeep export ./pages               # cada página como archivo Markdown
-```
+| Comando | Qué hace |
+| --- | --- |
+| `wikeep backup ./backup-monday` | una copia completa, lista para arrancar con --data |
+| `wikeep export ./pages` | cada página como archivo Markdown |
 
 También puedes activar una copia diaria en **Ajustes → Wiki** y enviarla a cualquier almacenamiento compatible con S3, protegida con una frase de contraseña si quieres.
 

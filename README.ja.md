@@ -46,54 +46,59 @@ npx @uniqueoss/wikeep
 - **パッケージ:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
 - **すべてのリリース:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
-### インストールせずに試す
+### コマンドひとつ、ほかに何もいりません
 
-```sh
-npx @uniqueoss/wikeep            # npm
-pnpm dlx @uniqueoss/wikeep       # pnpm
-bun x @uniqueoss/wikeep          # Bun
-uvx wikeep                       # uv
-pipx run wikeep                  # pipx
-```
-
-### インストールして使う
-
-```sh
-npm install -g @uniqueoss/wikeep   # npm
-uv tool install wikeep             # uv
-pipx install wikeep                # pipx
-pip install wikeep                 # pip
-```
-
-### まだ何も入っていないコンピューター
-
-Node.jsもPythonも不要です。必要なものをすべて用意する[uv](https://docs.astral.sh/uv/)を使います。
-
-macOSとLinux:
-
-```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+Node.jsもPythonも入っていないコンピューターで動きます。必要なものはすべて付いてきます。更新するときは、もう一度実行してください。
 
 Windows（PowerShell）:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-続いて、新しいターミナルで：
+Windows（コマンドプロンプト）:
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
+```
+
+macOSとLinux（ターミナル）:
 
 ```sh
-uv tool install wikeep
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
+```
+
+続いて起動します。コマンドが見つからない場合は、先に新しいターミナルを開いてください。
+
+```sh
 wikeep
 ```
 
+### インストールせずに試す
+
+| 使うもの | コマンド |
+| --- | --- |
+| npm | `npx @uniqueoss/wikeep` |
+| pnpm | `pnpm dlx @uniqueoss/wikeep` |
+| Bun | `bun x @uniqueoss/wikeep` |
+| uv | `uvx wikeep` |
+| pipx | `pipx run wikeep` |
+
+### インストールして使う
+
+| 使うもの | コマンド |
+| --- | --- |
+| npm | `npm install -g @uniqueoss/wikeep` |
+| uv | `uv tool install wikeep` |
+| pipx | `pipx install wikeep` |
+| pip | `pip install wikeep` |
+
 ### Docker
 
-```sh
-docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep                       # Docker Hub
-docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep        # GitHub
-```
+| 使うもの | コマンド |
+| --- | --- |
+| Docker Hub | `docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep` |
+| GitHub | `docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep` |
 
 ### 直接ダウンロード
 
@@ -181,14 +186,14 @@ docker pull uniqueoss/wikeep
 
 インストールして使い続けるには：
 
-```
-npm install -g @uniqueoss/wikeep
-wikeep                          # http://localhost:4600、データは ~/.wikeep
-wikeep --port 8080 --data ./wiki
-wikeep --wifi                   # 非公開：同じWi-Fiや社内ネットワークの人だけ
-wikeep --share                  # 公開：どこからでも開けるリンク（Cloudflare経由）
-wikeep --help
-```
+| コマンド | 内容 |
+| --- | --- |
+| `npm install -g @uniqueoss/wikeep` |  |
+| `wikeep` | http://localhost:4600、データは ~/.wikeep |
+| `wikeep --port 8080 --data ./wiki` |  |
+| `wikeep --wifi` | 非公開：同じWi-Fiや社内ネットワークの人だけ |
+| `wikeep --share` | 公開：どこからでも開けるリンク（Cloudflare経由） |
+| `wikeep --help` |  |
 
 初回起動時にセットアップコード付きのリンクが表示されるので、Wikiの所有者になれるのはあなただけです。
 
@@ -200,10 +205,10 @@ docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep
 
 初回にセットアップ用のリンクが表示されます。ページは`wikeep`ボリュームに残ります。バックグラウンドで動かし続けるには、このリポジトリのクローンからComposeを使います：
 
-```
-docker compose up -d
-docker compose logs wikeep          # セットアップ用のリンクを表示
-```
+| コマンド | 内容 |
+| --- | --- |
+| `docker compose up -d` |  |
+| `docker compose logs wikeep` | セットアップ用のリンクを表示 |
 
 **チーム向けにドメインで使う。** WebSocketを通すHTTPSプロキシの後ろに置き、アドレスを伝えます：
 
@@ -215,10 +220,10 @@ wikeep --url https://wiki.example.com --behind-proxy
 
 **バックアップ。** 誰かが書いている最中でも安全です：
 
-```
-wikeep backup ./backup-monday       # 完全なコピー。--data でそのまま起動できる
-wikeep export ./pages               # 全ページをMarkdownファイルに
-```
+| コマンド | 内容 |
+| --- | --- |
+| `wikeep backup ./backup-monday` | 完全なコピー。--data でそのまま起動できる |
+| `wikeep export ./pages` | 全ページをMarkdownファイルに |
 
 **設定 → Wiki**で毎日のコピーを有効にし、S3対応のストレージへ送ることもできます。パスフレーズでの暗号化も選べます。
 

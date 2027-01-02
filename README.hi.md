@@ -46,54 +46,59 @@ npx @uniqueoss/wikeep
 - **पैकेज:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
 - **सभी संस्करण:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
-### बिना इंस्टॉल किए आज़माएँ
+### एक कमांड, और कुछ नहीं चाहिए
 
-```sh
-npx @uniqueoss/wikeep            # npm
-pnpm dlx @uniqueoss/wikeep       # pnpm
-bun x @uniqueoss/wikeep          # Bun
-uvx wikeep                       # uv
-pipx run wikeep                  # pipx
-```
-
-### इंस्टॉल करके रखें
-
-```sh
-npm install -g @uniqueoss/wikeep   # npm
-uv tool install wikeep             # uv
-pipx install wikeep                # pipx
-pip install wikeep                 # pip
-```
-
-### कंप्यूटर पर अभी कुछ नहीं है
-
-न Node.js चाहिए, न Python। इसमें [uv](https://docs.astral.sh/uv/) का इस्तेमाल होता है, जो सब कुछ साथ लाता है।
-
-macOS और Linux:
-
-```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+यह उस कंप्यूटर पर भी चलती है जिसमें न Node.js है, न Python। Wikeep को जो चाहिए, सब साथ आता है। अपडेट करने के लिए इसे कभी भी दोबारा चलाएँ।
 
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-फिर एक नई टर्मिनल विंडो में:
+Windows (Command Prompt):
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
+```
+
+macOS और Linux (Terminal):
 
 ```sh
-uv tool install wikeep
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
+```
+
+फिर इसे शुरू करें। अगर कमांड न मिले, तो पहले एक नई टर्मिनल विंडो खोलें।
+
+```sh
 wikeep
 ```
 
+### बिना इंस्टॉल किए आज़माएँ
+
+| किससे | कमांड |
+| --- | --- |
+| npm | `npx @uniqueoss/wikeep` |
+| pnpm | `pnpm dlx @uniqueoss/wikeep` |
+| Bun | `bun x @uniqueoss/wikeep` |
+| uv | `uvx wikeep` |
+| pipx | `pipx run wikeep` |
+
+### इंस्टॉल करके रखें
+
+| किससे | कमांड |
+| --- | --- |
+| npm | `npm install -g @uniqueoss/wikeep` |
+| uv | `uv tool install wikeep` |
+| pipx | `pipx install wikeep` |
+| pip | `pip install wikeep` |
+
 ### Docker
 
-```sh
-docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep                       # Docker Hub
-docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep        # GitHub
-```
+| किससे | कमांड |
+| --- | --- |
+| Docker Hub | `docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep` |
+| GitHub | `docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep` |
 
 ### सीधे डाउनलोड
 
@@ -181,14 +186,14 @@ docker pull uniqueoss/wikeep
 
 इसे इंस्टॉल करके रखने के लिए:
 
-```
-npm install -g @uniqueoss/wikeep
-wikeep                          # http://localhost:4600, डेटा ~/.wikeep में
-wikeep --port 8080 --data ./wiki
-wikeep --wifi                   # निजी: उसी Wi-Fi या ऑफ़िस नेटवर्क के लोग
-wikeep --share                  # सार्वजनिक: कहीं से भी चलने वाला लिंक, Cloudflare के ज़रिए
-wikeep --help
-```
+| कमांड | क्या करती है |
+| --- | --- |
+| `npm install -g @uniqueoss/wikeep` |  |
+| `wikeep` | http://localhost:4600, डेटा ~/.wikeep में |
+| `wikeep --port 8080 --data ./wiki` |  |
+| `wikeep --wifi` | निजी: उसी Wi-Fi या ऑफ़िस नेटवर्क के लोग |
+| `wikeep --share` | सार्वजनिक: कहीं से भी चलने वाला लिंक, Cloudflare के ज़रिए |
+| `wikeep --help` |  |
 
 पहली बार चलाने पर सेटअप कोड वाला एक लिंक दिखता है, ताकि विकी का मालिक सिर्फ़ आप ही बन सकें।
 
@@ -200,10 +205,10 @@ docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep
 
 पहली बार में सेटअप लिंक दिखता है। पेज `wikeep` वॉल्यूम में रहते हैं। इसे बैकग्राउंड में चालू रखने के लिए, इस रिपॉज़िटरी के क्लोन से Compose इस्तेमाल करें:
 
-```
-docker compose up -d
-docker compose logs wikeep          # सेटअप लिंक दिखाता है
-```
+| कमांड | क्या करती है |
+| --- | --- |
+| `docker compose up -d` |  |
+| `docker compose logs wikeep` | सेटअप लिंक दिखाता है |
 
 **अपनी टीम के लिए, डोमेन पर।** इसे किसी भी ऐसे HTTPS प्रॉक्सी के पीछे रखें जो WebSockets को जाने दे, और इसे इसका पता बताएँ:
 
@@ -215,10 +220,10 @@ wikeep --url https://wiki.example.com --behind-proxy
 
 **बैकअप।** लोग लिख रहे हों, तब भी सुरक्षित:
 
-```
-wikeep backup ./backup-monday       # पूरी कॉपी, --data के साथ चलाने के लिए तैयार
-wikeep export ./pages               # हर पेज Markdown फ़ाइल के रूप में
-```
+| कमांड | क्या करती है |
+| --- | --- |
+| `wikeep backup ./backup-monday` | पूरी कॉपी, --data के साथ चलाने के लिए तैयार |
+| `wikeep export ./pages` | हर पेज Markdown फ़ाइल के रूप में |
 
 आप **सेटिंग → Wiki** में रोज़ की कॉपी भी चालू कर सकते हैं और उसे S3 वाले किसी भी स्टोरेज पर भेज सकते हैं, चाहें तो पासफ़्रेज़ से लॉक करके।
 

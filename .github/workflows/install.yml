@@ -10,6 +10,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: No Node.js and no Python
+        shell: powershell
+        env: { UV_PYTHON_PREFERENCE: only-managed }
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          if (Get-Command node, python, uv -ErrorAction SilentlyContinue) { throw 'This test needs them hidden' }
+          Get-Content install.ps1 -Raw | iex
+          wikeep --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $wiki = Start-Process wikeep -ArgumentList '--port', '4611', '--data', "$env:RUNNER_TEMP\wiki" -PassThru -NoNewWindow
+          for ($i = 0; $i -lt 40; $i++) { try { Invoke-WebRequest http://localhost:4611/healthz -UseBasicParsing | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+          taskkill /T /F /PID $wiki.Id
+          if (-not $up) { throw 'The wiki did not open' }
+          exit 0
       - name: Windows PowerShell, usable in the same window
         shell: powershell
         run: |
@@ -39,5 +53,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sh < install.sh && "$HOME/.local/bin/wikeep" --version
+      - name: No Node.js and no Python
+        run: |
+          mkdir "$RUNNER_TEMP/home"
+          # Only the system's own folders, and only a Python that uv brings.
+          env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin UV_PYTHON_PREFERENCE=only-managed sh -euc '
+            if command -v node || command -v uv; then echo "This test needs them hidden"; exit 1; fi
+            sh < install.sh
+            PATH="$HOME/.local/bin:$PATH"
+            wikeep --version
+            wikeep --port 4611 --data "$HOME/wiki" &
+            curl --fail --silent --output /dev/null --retry 40 --retry-all-errors --retry-delay 1 http://localhost:4611/healthz
+            kill $!'
       - run: npx -y @uniqueoss/wikeep --version
