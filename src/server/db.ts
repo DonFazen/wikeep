@@ -300,6 +300,17 @@ export type Row = Record<string, any>;
 /** Statements that can change who may open what. After one of them, remembered answers about access are thrown away. */
 const ACCESS = /^\s*(?:INSERT(?: OR \w+)? INTO|UPDATE|DELETE FROM)\s+(?:users|spaces|space_members|space_groups|groups|group_members|page_people|page_groups)\b/i;
 
+/**
+ * The search index leaves very large row numbers behind in SQLite, and SQLite reports the last one after any statement.
+ * Node.js 26 throws when such a number does not fit, although the statement itself worked, so it is read as a BigInt.
+ */
+export function runSafely(s: StatementSync, ...args: SQLInputValue[]) {
+  s.setReadBigInts(true);
+  try {
+    const { changes, lastInsertRowid } = s.run(...args);
+    return { changes: Number(changes), lastInsertRowid: Number(lastInsertRowid) };
+  } finally { s.setReadBigInts(false); }
+}
 export class Db {
   readonly raw: DatabaseSync;
   /** Goes up whenever people, groups, spaces or page limits change. */
@@ -363,7 +374,7 @@ export class Db {
   }
   get<T = Row>(sql: string, ...args: SQLInputValue[]): T | undefined { return this.stmt(sql).get(...args) as T | undefined; }
   all<T = Row>(sql: string, ...args: SQLInputValue[]): T[] { return this.stmt(sql).all(...args) as T[]; }
-  run(sql: string, ...args: SQLInputValue[]) { return this.stmt(sql).run(...args); }
+  run(sql: string, ...args: SQLInputValue[]) { return runSafely(this.stmt(sql), ...args); }
 
   /** Runs `fn` in one transaction. Nested calls join the outer one. */
   tx<T>(fn: () => T): T {
