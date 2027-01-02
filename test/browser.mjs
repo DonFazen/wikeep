@@ -465,12 +465,14 @@ try {
   // A stand-in for a chat app, and for a service that writes answers.
   const said = [];
   const called = [];
+  let stopped = 0;
   const outside = createServer(async (req, res) => {
     let body = '';
     for await (const c of req) body += c;
     if (req.url === '/chat') { said.push(JSON.parse(body)); res.end('ok'); return; }
     if (req.url === '/program') { called.push({ headers: req.headers, body }); res.end('ok'); return; }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (JSON.parse(body).messages.at(-1).content.endsWith('Tell me everything about a release')) { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'There is **a lot** to say [1]' } }] })}\n\n`); res.on('close', () => stopped++); return; }
     for (const w of ['Run all the tests on the release branch ', '[1], then write ', 'the **changelog**.']) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
     res.end('data: [DONE]\n\n');
   });
@@ -658,6 +660,29 @@ try {
     await olga.locator('.ask .prose strong', { hasText: 'changelog' }).waitFor();
     await olga.locator('.cited a').first().waitFor();
     await shot(olga, 'ask');
+  });
+  await step('stops an answer, and keeps what was written', async () => {
+    const question = olga.getByLabel('Your question');
+    const stop = olga.getByRole('button', { name: 'Stop the answer' });
+    const begin = async () => { await question.fill('Tell me everything about a release'); await olga.getByRole('button', { name: 'Ask', exact: true }).dblclick(); await olga.locator('.ask .prose strong', { hasText: 'a lot' }).last().waitFor(); };
+    await begin();
+    await question.fill('What do I do before a release?');
+    await question.press('Enter');
+    assert.equal(await question.inputValue(), 'What do I do before a release?', 'the next question waits in the box');
+    assert.equal(stopped, 0, 'a double click on Ask does not stop it');
+    await shot(olga, 'ask-writing');
+    await stop.click();
+    await olga.getByText('You stopped this answer.').waitFor();
+    await wait(() => stopped === 1, 'the AI service to hear of it');
+    assert.equal(await olga.locator('.turn').last().locator('.prose').innerText(), 'There is a lot to say 1');
+    await shot(olga, 'ask-stopped');
+    await question.press('Enter');
+    await olga.locator('.turn').last().locator('.prose strong', { hasText: 'changelog' }).waitFor();
+    assert.equal(await olga.locator('.ask .error').count(), 0);
+    await olga.getByRole('button', { name: 'Ask', exact: true }).waitFor();
+    await begin();
+    await olga.locator('.side-link', { hasText: 'Tasks' }).click();
+    await wait(() => stopped === 2, 'the AI service to hear that they left');
   });
   let rich;
   await step('draws charts, boards and tables with plugins', async () => {

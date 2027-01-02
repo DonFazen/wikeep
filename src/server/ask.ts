@@ -23,10 +23,11 @@ export async function gather(readers: Readers, actor: Actor, question: string) {
 export async function ask(db: Db, readers: Readers, actor: Actor, question: string, before: { q: string; a: string }[], res: ServerResponse) {
   const s = db.json('ask', NO_ASK);
   if (!s.url || !s.model) throw new Fail(400, 'Ask is not set up yet. An admin can turn it on in Settings.');
-  const found = await gather(readers, actor, `${before.at(-1)?.q ?? ''} ${question}`);
-  const context = found.length ? found.map((p) => `<page number="${p.n}" title="${p.title.replace(/"/g, "'")}"${p.due ? ' overdue-for-a-check="yes"' : ''}>\n${p.text}\n</page>`).join('\n\n') : '(no page matched)';
+  // Listening from the start, because they may leave while the pages are still being looked for.
   const stop = new AbortController();
   res.on('close', () => stop.abort());
+  const found = await gather(readers, actor, `${before.at(-1)?.q ?? ''} ${question}`);
+  const context = found.length ? found.map((p) => `<page number="${p.n}" title="${p.title.replace(/"/g, "'")}"${p.due ? ' overdue-for-a-check="yes"' : ''}>\n${p.text}\n</page>`).join('\n\n') : '(no page matched)';
   let r: Response;
   try {
     r = await fetch(`${s.url.replace(/\/+$/, '')}/chat/completions`, {
