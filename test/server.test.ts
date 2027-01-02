@@ -365,6 +365,101 @@ describe('pages', () => {
     await w.owner.del(`/pages/${c}`);
     assert.deepEqual((await missing()).map((m: string) => m.toLowerCase()).sort(), ['c', 'lost']);
   });
+  it('still opens a page by a [[link]] with the title it had before', async () => {
+    const see = async (id: string, who = w.owner) => (await who.get(`/pages/${id}`)).data;
+    const ids = (list: { id: string }[]) => list.map((l) => l.id);
+    const leadsTo = async (space = w.team) => (await w.owner.get(`/spaces/${space}/map`)).data.links.filter((l: any) => l.a === from).map((l: any) => l.b).sort();
+    const missing = async (who = w.owner) => (await who.get('/care')).data.broken.find((b: any) => b.id === from)?.missing;
+    const rename = async (id: string, title: string, minutesLater = 1) => {
+      w.db.raw.prepare('UPDATE pages SET named_at = named_at - ?').run(minutesLater * 60_000);
+      w.db.raw.prepare('UPDATE old_titles SET at = at - ?').run(minutesLater * 60_000);
+      await w.owner.patch(`/pages/${id}`, { title });
+    };
+    const body = 'See [[Rulebook]], [[rulebook#Leave|our rules]] and [[F# rules]]';
+    const first = await w.page(w.owner, { title: 'Rulebook' });
+    const sharp = await w.page(w.owner, { title: 'F# rules' });
+    const from = await w.page(w.owner, { title: 'Start', body });
+
+    await rename(first, 'Team rulebook');
+    await rename(first, 'All our rules');
+    await rename(sharp, 'F sharp');
+    const f = await w.page(w.owner, { title: 'F' });
+    assert.deepEqual((await see(from)).links, { rulebook: first, 'f# rules': sharp });
+    assert.equal((await see(from)).body, body, 'the text stays as it was written');
+    assert.deepEqual(ids((await see(first)).linkedFrom), [from]);
+    assert.deepEqual(ids((await see(sharp)).linkedFrom), [from]);
+    assert.deepEqual((await see(f)).linkedFrom, [], 'the page "F" does not take the link of "F# rules"');
+    assert.deepEqual(await leadsTo(), [first, sharp].sort());
+    assert.equal(await missing(), undefined);
+
+    // A page that has the title now comes first, and gives the link back when it is gone.
+    const second = await w.page(w.owner, { title: 'Rulebook' });
+    assert.equal((await see(from)).links.rulebook, second);
+    assert.deepEqual(ids((await see(second)).linkedFrom), [from]);
+    assert.deepEqual((await see(first)).linkedFrom, []);
+    assert.deepEqual(await leadsTo(), [second, sharp].sort());
+    await w.owner.del(`/pages/${second}`);
+    assert.equal((await see(from)).links.rulebook, first);
+    await w.owner.post(`/pages/${second}/restore`);
+    await rename(second, 'Old rules');
+    assert.equal((await see(from)).links.rulebook, second, 'of two pages that had the title, the last one');
+    assert.deepEqual(await leadsTo(), [second, sharp].sort());
+    assert.deepEqual((await see(first)).linkedFrom, []);
+
+    // A page in another space that has the title does not take the links of this space. Links in its own space are its own.
+    const space = (await w.owner.post('/spaces', { name: 'Elsewhere', private: true })).data.id;
+    const other = await w.page(w.owner, { space, title: 'Rulebook' });
+    const near = await w.page(w.owner, { space, title: 'Near', body: '[[Rulebook]]' });
+    assert.equal((await see(from)).links.rulebook, second);
+    assert.equal((await see(near)).links.rulebook, other);
+    assert.ok(!ids((await see(second)).linkedFrom).includes(near));
+
+    // Nobody learns of a page they may not open.
+    await rename(other, 'Secret plan');
+    assert.deepEqual(await leadsTo(), [second, sharp].sort());
+    assert.equal((await see(near)).links.rulebook, other);
+    const member = await w.invite('Rita Reader');
+    const asks = await w.page(w.owner, { title: 'Asks', body: '[[Secret plan]] [[Only there]]' });
+    await rename(near, 'Only there');
+    await rename(near, 'Somewhere');
+    assert.equal((await see(asks)).links['only there'], near);
+    assert.deepEqual((await see(asks, member)).links, { 'secret plan': null, 'only there': null });
+    assert.deepEqual((await member.get('/care')).data.broken.find((b: any) => b.id === asks).missing.sort(), ['Only there', 'Secret plan']);
+
+    await w.owner.del(`/pages/${second}`);
+    assert.deepEqual(await leadsTo(), [first, sharp].sort());
+    await w.owner.del(`/pages/${first}`);
+    assert.deepEqual((await missing(member)), ['Rulebook'], 'a page in the trash is not found by its old title');
+  });
+  it('follows a title that was given back, and one from an old version', async () => {
+    const later = () => { w.db.raw.exec('UPDATE pages SET named_at = named_at - 3600000; UPDATE old_titles SET at = at - 3600000; UPDATE revisions SET started_at = started_at - 3600000, saved_at = saved_at - 3600000'); };
+    const rename = async (id: string, title: string) => { later(); await w.owner.patch(`/pages/${id}`, { title }); };
+    const lunch = await w.page(w.owner, { title: 'Menu' });
+    const from = await w.page(w.owner, { title: 'Hungry', body: '[[Menu]] and [[Food]]' });
+    const links = async () => (await w.owner.get(`/pages/${from}`)).data.links;
+    await rename(lunch, 'Food');
+    const drinks = await w.page(w.owner, { title: 'Menu' });
+    await rename(drinks, 'Drinks');
+    assert.deepEqual(await links(), { menu: drinks, food: lunch });
+    await rename(lunch, 'Menu');
+    await rename(lunch, 'Dishes');
+    assert.deepEqual(await links(), { menu: lunch, food: lunch });
+
+    later();
+    const versions = (await w.owner.get(`/pages/${lunch}/history`)).data as { id: number }[];
+    await w.owner.post(`/pages/${lunch}/history/${versions.at(-1)!.id}`);
+    assert.equal((await w.owner.get(`/pages/${lunch}`)).data.title, 'Menu');
+    const more = await w.page(w.owner, { title: 'More', body: '[[Dishes]]' });
+    assert.deepEqual((await w.owner.get(`/pages/${more}`)).data.links, { dishes: lunch });
+  });
+  it('does not keep half a title, or "Untitled"', async () => {
+    const page = await w.page(w.owner, { title: '' });
+    const from = await w.page(w.owner, { title: 'Hopes', body: '[[Untitled]] [[Trav]] [[Travel ru]] [[Travel rules]] [[Trips]]' });
+    for (const title of ['Trav', 'Travel ru', 'Travel rules']) await w.owner.patch(`/pages/${page}`, { title });
+    w.db.raw.prepare('UPDATE pages SET named_at = named_at - 60000').run();
+    for (const title of ['Tri', 'Trips']) await w.owner.patch(`/pages/${page}`, { title });
+    assert.deepEqual((await w.owner.get(`/pages/${from}`)).data.links, { untitled: null, trav: null, 'travel ru': null, 'travel rules': page, trips: page });
+  });
   it('stamps pages, and reminds the person who looks after them', async () => {
     const member = await w.invite('Kai Keeper');
     const p = await w.page(w.owner, { title: 'Policy' });

@@ -285,6 +285,12 @@ export const MIGRATIONS = [
       (SELECT group_concat(nfc(name), char(10)) || char(10, 10) FROM files WHERE page_id = p.id)
     FROM pages p JOIN texts x ON x.n = p.n;
   `,
+  // The titles a page had before, so a [[link]] with one of them still opens it. named_at is when it got the title it has now.
+  `
+  ALTER TABLE pages ADD COLUMN named_at INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE old_titles (title TEXT NOT NULL COLLATE NOCASE, page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE, at INTEGER NOT NULL, PRIMARY KEY (title, page_id)) WITHOUT ROWID;
+  CREATE INDEX old_titles_page ON old_titles (page_id);
+  `,
 ];
 
 /** Which version of the data this program writes. */

@@ -45,7 +45,7 @@ export async function wiki(opts: Partial<Options> = {}) {
   return { app, db, dir, base, as, nobody, session, owner, invite, id, key, team, page, password, stop: async () => { const slow = wholeTables(db); await app.close(); rmSync(dir, { recursive: true, force: true }); if (slow.length) throw new Error(`These read a whole table, so they get slower with every page:\n\n${slow.join('\n\n')}`); } };
 }
 
-const LARGE = new Set(['pages', 'texts', 'revisions', 'links', 'visits', 'files', 'comments', 'notices', 'stamps', 'activity', 'tags', 'stars', 'follows', 'reactions', 'suggestions', 'shares', 'page_people', 'page_groups']);
+const LARGE = new Set(['pages', 'texts', 'revisions', 'links', 'old_titles', 'visits', 'files', 'comments', 'notices', 'stamps', 'activity', 'tags', 'stars', 'follows', 'reactions', 'suggestions', 'shares', 'page_people', 'page_groups']);
 /** Rare questions that are about everything there is. */
 const ABOUT_ALL = [/SELECT count\(\*\) FROM pages WHERE trashed_at IS NULL\) pages/, /^SELECT f\.id, f\.name, p\.title page FROM files/, /FROM activity a .*ORDER BY a\.id DESC LIMIT/s, /^DELETE FROM reactions WHERE user_id/, /SET actor_id = NULL/, /^SELECT detail FROM activity WHERE action = 'person.email'/, /instr\(detail, \?\)/, /^SELECT coalesce\(sum\(size\), 0\) b FROM files/];
 /** Asks the database how it would answer each question it was asked, and gives back the ones that go through a large table from start to end. */
