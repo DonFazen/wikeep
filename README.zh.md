@@ -50,13 +50,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uni
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
 ```
 
+在没有 Node.js 和 Python 的电脑上也能用。Wikeep 需要的一切都会自动带上。想更新时再运行一次即可。
+
 然后启动。如果找不到命令，请先打开一个新的终端窗口。
 
 ```sh
 wikeep
 ```
-
-在没有 Node.js 和 Python 的电脑上也能用。Wikeep 需要的一切都会自动带上。想更新时再运行一次即可。
 
 这就是全部安装步骤。不用装数据库、搜索服务器或缓存。所有内容都在一个可以直接复制的文件夹里。
 

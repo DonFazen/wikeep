@@ -50,13 +50,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uni
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
 ```
 
+Node.jsもPythonも入っていないコンピューターで動きます。必要なものはすべて付いてきます。更新するときは、もう一度実行してください。
+
 続いて起動します。コマンドが見つからない場合は、先に新しいターミナルを開いてください。
 
 ```sh
 wikeep
 ```
-
-Node.jsもPythonも入っていないコンピューターで動きます。必要なものはすべて付いてきます。更新するときは、もう一度実行してください。
 
 セットアップはこれだけです。データベースも検索サーバーもキャッシュも入れる必要はありません。すべてがひとつのフォルダーに収まり、そのままコピーできます。
 

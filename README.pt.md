@@ -50,13 +50,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uni
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
 ```
 
+Funciona em um computador sem Node.js nem Python. Tudo de que o Wikeep precisa vem junto. Execute de novo quando quiser atualizar.
+
 Depois, inicie. Se o comando não for encontrado, abra antes uma nova janela do terminal.
 
 ```sh
 wikeep
 ```
-
-Funciona em um computador sem Node.js nem Python. Tudo de que o Wikeep precisa vem junto. Execute de novo quando quiser atualizar.
 
 Essa é toda a instalação. Não há banco de dados, servidor de busca nem cache para instalar. Tudo fica em uma pasta que você pode copiar.
 

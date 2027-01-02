@@ -50,13 +50,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uni
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
 ```
 
+यह उस कंप्यूटर पर भी चलती है जिसमें न Node.js है, न Python। Wikeep को जो चाहिए, सब साथ आता है। अपडेट करने के लिए इसे कभी भी दोबारा चलाएँ।
+
 फिर इसे शुरू करें। अगर कमांड न मिले, तो पहले एक नई टर्मिनल विंडो खोलें।
 
 ```sh
 wikeep
 ```
-
-यह उस कंप्यूटर पर भी चलती है जिसमें न Node.js है, न Python। Wikeep को जो चाहिए, सब साथ आता है। अपडेट करने के लिए इसे कभी भी दोबारा चलाएँ।
 
 बस इतना ही सेटअप है। न कोई डेटाबेस इंस्टॉल करना है, न सर्च सर्वर, न कैश। सब कुछ एक ही फ़ोल्डर में रहता है, जिसे आप कॉपी कर सकते हैं।
 
