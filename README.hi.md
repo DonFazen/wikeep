@@ -1,6 +1,6 @@
 <div align="center">
 
-# Wikeep
+<h1><img src="src/client/static/icon.svg" width="34" alt=""> Wikeep</h1>
 
 **टीम का विकी, जो एक छोटे से प्रोग्राम की तरह चलता है।**
 

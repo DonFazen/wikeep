@@ -1,6 +1,6 @@
 <div align="center">
 
-# Wikeep
+<h1><img src="src/client/static/icon.svg" width="34" alt=""> Wikeep</h1>
 
 **Ein Team-Wiki, das als ein einziges kleines Programm läuft.**
 
