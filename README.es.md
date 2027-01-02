@@ -32,37 +32,19 @@ Escribid juntos en vivo, buscad en cualquier idioma y dejad que la IA sugiera ca
 
 </div>
 
-```
-npx @uniqueoss/wikeep
-```
-
-Esa es toda la instalación. No hay base de datos, servidor de búsqueda ni caché que instalar. Todo vive en una carpeta que puedes copiar.
-
-![Una página que editan dos personas](docs/editing.png)
-
-<a name="install"></a>
-## Descargar e instalar
-
-- **Paquetes:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
-- **Todas las versiones:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
-
-### Un solo comando, sin nada más
-
-Funciona en un ordenador sin Node.js ni Python. Todo lo que Wikeep necesita viene incluido. Ejecútalo otra vez cuando quieras actualizar.
-
-Windows (PowerShell):
+**Windows (PowerShell)**
 
 ```powershell
 irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-Windows (Símbolo del sistema):
+**Windows (Símbolo del sistema)**
 
 ```bat
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
 ```
 
-macOS y Linux (Terminal):
+**macOS y Linux (Terminal)**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
@@ -73,6 +55,18 @@ Después, arráncalo. Si no se encuentra el comando, abre primero una ventana de
 ```sh
 wikeep
 ```
+
+Funciona en un ordenador sin Node.js ni Python. Todo lo que Wikeep necesita viene incluido. Ejecútalo otra vez cuando quieras actualizar.
+
+Esa es toda la instalación. No hay base de datos, servidor de búsqueda ni caché que instalar. Todo vive en una carpeta que puedes copiar.
+
+![Una página que editan dos personas](docs/editing.png)
+
+<a name="install"></a>
+## Descargar e instalar
+
+- **Paquetes:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
+- **Todas las versiones:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
 ### Probarlo sin instalar
 

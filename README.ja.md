@@ -32,37 +32,19 @@
 
 </div>
 
-```
-npx @uniqueoss/wikeep
-```
-
-セットアップはこれだけです。データベースも検索サーバーもキャッシュも入れる必要はありません。すべてがひとつのフォルダーに収まり、そのままコピーできます。
-
-![2人で編集中のページ](docs/editing.png)
-
-<a name="install"></a>
-## ダウンロードとインストール
-
-- **パッケージ:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
-- **すべてのリリース:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
-
-### コマンドひとつ、ほかに何もいりません
-
-Node.jsもPythonも入っていないコンピューターで動きます。必要なものはすべて付いてきます。更新するときは、もう一度実行してください。
-
-Windows（PowerShell）:
+**Windows（PowerShell）**
 
 ```powershell
 irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-Windows（コマンドプロンプト）:
+**Windows（コマンドプロンプト）**
 
 ```bat
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
 ```
 
-macOSとLinux（ターミナル）:
+**macOSとLinux（ターミナル）**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
@@ -73,6 +55,18 @@ curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/instal
 ```sh
 wikeep
 ```
+
+Node.jsもPythonも入っていないコンピューターで動きます。必要なものはすべて付いてきます。更新するときは、もう一度実行してください。
+
+セットアップはこれだけです。データベースも検索サーバーもキャッシュも入れる必要はありません。すべてがひとつのフォルダーに収まり、そのままコピーできます。
+
+![2人で編集中のページ](docs/editing.png)
+
+<a name="install"></a>
+## ダウンロードとインストール
+
+- **パッケージ:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
+- **すべてのリリース:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
 ### インストールせずに試す
 

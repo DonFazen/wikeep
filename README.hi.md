@@ -32,37 +32,19 @@
 
 </div>
 
-```
-npx @uniqueoss/wikeep
-```
-
-बस इतना ही सेटअप है। न कोई डेटाबेस इंस्टॉल करना है, न सर्च सर्वर, न कैश। सब कुछ एक ही फ़ोल्डर में रहता है, जिसे आप कॉपी कर सकते हैं।
-
-![दो लोग एक पेज को साथ में बदल रहे हैं](docs/editing.png)
-
-<a name="install"></a>
-## डाउनलोड और इंस्टॉल
-
-- **पैकेज:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
-- **सभी संस्करण:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
-
-### एक कमांड, और कुछ नहीं चाहिए
-
-यह उस कंप्यूटर पर भी चलती है जिसमें न Node.js है, न Python। Wikeep को जो चाहिए, सब साथ आता है। अपडेट करने के लिए इसे कभी भी दोबारा चलाएँ।
-
-Windows (PowerShell):
+**Windows (PowerShell)**
 
 ```powershell
 irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-Windows (Command Prompt):
+**Windows (Command Prompt)**
 
 ```bat
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
 ```
 
-macOS और Linux (Terminal):
+**macOS और Linux (Terminal)**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
@@ -73,6 +55,18 @@ curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/instal
 ```sh
 wikeep
 ```
+
+यह उस कंप्यूटर पर भी चलती है जिसमें न Node.js है, न Python। Wikeep को जो चाहिए, सब साथ आता है। अपडेट करने के लिए इसे कभी भी दोबारा चलाएँ।
+
+बस इतना ही सेटअप है। न कोई डेटाबेस इंस्टॉल करना है, न सर्च सर्वर, न कैश। सब कुछ एक ही फ़ोल्डर में रहता है, जिसे आप कॉपी कर सकते हैं।
+
+![दो लोग एक पेज को साथ में बदल रहे हैं](docs/editing.png)
+
+<a name="install"></a>
+## डाउनलोड और इंस्टॉल
+
+- **पैकेज:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
+- **सभी संस्करण:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
 ### बिना इंस्टॉल किए आज़माएँ
 

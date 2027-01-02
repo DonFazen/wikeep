@@ -32,37 +32,19 @@
 
 </div>
 
-```
-npx @uniqueoss/wikeep
-```
-
-这就是全部安装步骤。不用装数据库、搜索服务器或缓存。所有内容都在一个可以直接复制的文件夹里。
-
-![两个人正在编辑同一页面](docs/editing.png)
-
-<a name="install"></a>
-## 下载与安装
-
-- **软件包:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
-- **所有版本:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
-
-### 一条命令，无需其他准备
-
-在没有 Node.js 和 Python 的电脑上也能用。Wikeep 需要的一切都会自动带上。想更新时再运行一次即可。
-
-Windows（PowerShell）:
+**Windows（PowerShell）**
 
 ```powershell
 irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex
 ```
 
-Windows（命令提示符）:
+**Windows（命令提示符）**
 
 ```bat
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.ps1 | iex"
 ```
 
-macOS 和 Linux（终端）:
+**macOS 和 Linux（终端）**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/install.sh | sh
@@ -73,6 +55,18 @@ curl -fsSL https://raw.githubusercontent.com/uniqueopensource/wikeep/main/instal
 ```sh
 wikeep
 ```
+
+在没有 Node.js 和 Python 的电脑上也能用。Wikeep 需要的一切都会自动带上。想更新时再运行一次即可。
+
+这就是全部安装步骤。不用装数据库、搜索服务器或缓存。所有内容都在一个可以直接复制的文件夹里。
+
+![两个人正在编辑同一页面](docs/editing.png)
+
+<a name="install"></a>
+## 下载与安装
+
+- **软件包:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
+- **所有版本:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
 
 ### 免安装试用
 
