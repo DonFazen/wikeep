@@ -1023,6 +1023,28 @@ try {
     await olga.goto(`${base}/person/${who}`);
     await olga.getByRole('heading', { name: 'Olga Moreau' }).waitFor();
     await shot(olga, 'person');
+    // The year view places the same edits on each reader's own calendar day, without shifting across summer time.
+    const seenDays = [];
+    for (const timezoneId of ['Pacific/Kiritimati', 'Etc/GMT+12', 'America/Los_Angeles']) {
+      const there = await person({ timezoneId, locale: 'en-US', storageState: await olga.context().storageState() });
+      await there.goto(`${base}/person/${who}`);
+      await there.locator('.year i').first().waitFor();
+      const info = await there.evaluate(async (id) => {
+        const titles = [...document.querySelectorAll('.year i')].map((el) => ({ title: el.getAttribute('title') ?? '', cls: el.className }));
+        const data = await fetch(`/api/people/${id}`).then((r) => r.json());
+        return { titles, today: new Date().toLocaleDateString('en'), edited: new Date(data.pages[0].at).toLocaleDateString('en') };
+      }, who);
+      // Every square is a distinct consecutive calendar day (no duplicate or skipped days across DST transitions).
+      const dates = info.titles.map((x) => { const [m, d, y] = x.title.split(':')[0].split('/').map(Number); return Date.UTC(y, m - 1, d) / 86_400_000; });
+      for (let i = 1; i < dates.length; i++) assert.equal(dates[i] - dates[i - 1], 1, `${timezoneId}: square ${i} jumped from ${info.titles[i - 1].title} to ${info.titles[i].title}`);
+      const last = info.titles.at(-1);
+      assert.ok(last.title.startsWith(`${info.today}: `), `${timezoneId}: last square ${last.title} is not today ${info.today}`);
+      const hit = info.titles.find((x) => x.title.startsWith(`${info.edited}: `));
+      assert.ok(hit && hit.cls !== 'l0', `${timezoneId}: edit on ${info.edited} missing from year view`);
+      seenDays.push(info.edited);
+      await there.context().close();
+    }
+    assert.notEqual(seenDays[0], seenDays[1], 'Pacific/Kiritimati and Etc/GMT+12 are on different days');
   });
   await step('brings in a web page file', async () => {
     const space = await olga.evaluate(() => fetch('/api/me').then((r) => r.json()).then((m) => m.spaces[0].id));

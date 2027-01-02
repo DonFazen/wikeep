@@ -213,19 +213,29 @@ export function LinkMap({ space }: { space: string }) {
 }
 
 // ---------- one person ----------
+/** Every calendar day shown in the year grid, in the reader's own time zone. Noon keeps summer time changes from shifting a day. */
+function yearDays(now = new Date()) {
+  const year = now.getFullYear(), month = now.getMonth(), date = now.getDate();
+  const length = 364 + now.getDay();
+  return Array.from({ length }, (_, i) => {
+    const at = new Date(year, month, date - (length - 1 - i), 12);
+    const key = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+    return { key, at };
+  });
+}
 export function PersonScreen({ id }: { id: string }) {
-  const { data, error } = useLoad(() => api<any>(`/people/${id}`), [id]);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { data, error } = useLoad(() => api<any>(`/people/${id}${zone ? `?zone=${encodeURIComponent(zone)}` : ''}`), [id, zone]);
   if (error) return <div class="sheet"><h1>{t('We could not find that person')}</h1><p>{error.message}</p></div>;
   if (!data) return null;
-  const counts = new Map<number, number>(data.days.map((d: any) => [d.day, d.c]));
-  const today = Math.floor(Date.now() / 86_400_000);
-  const start = today - 363 - new Date(today * 86_400_000).getUTCDay();
+  const counts = new Map<string, number>(data.days.map((d: any) => [d.day, d.c]));
   const total = data.days.reduce((a: number, d: any) => a + d.c, 0);
+  const squares = yearDays();
   return (
     <div class="sheet">
       <div class="person"><Avatar who={data} size={64} /><div><h1>{data.name}</h1><p class="quiet">{tx('Joined {0}', day(data.at))}</p></div></div>
       <section><h2>{count(total, '{0} edit in the last year', '{0} edits in the last year')}</h2>
-        <div class="year" role="img" aria-label={count(total, '{0} edit in the last year', '{0} edits in the last year')}>{Array.from({ length: today - start + 1 }, (_, i) => { const d = start + i; const c = counts.get(d) ?? 0; return <i key={d} class={`l${c === 0 ? 0 : c < 3 ? 1 : c < 7 ? 2 : 3}`} title={`${new Date(d * 86_400_000).toLocaleDateString(language)}: ${c}`} />; })}</div></section>
+        <div class="year" role="img" aria-label={count(total, '{0} edit in the last year', '{0} edits in the last year')}>{squares.map(({ key, at }) => { const c = counts.get(key) ?? 0; return <i key={key} class={`l${c === 0 ? 0 : c < 3 ? 1 : c < 7 ? 2 : 3}`} title={`${at.toLocaleDateString(language)}: ${c}`} />; })}</div></section>
       {data.looksAfter.length > 0 && <section><h2>{t('Looks after')}</h2><div class="rows">{data.looksAfter.map((p: any) => <a class="row" key={p.id} {...link(pagePath(p))}><Emoji icon={p.icon} fallback={<Icon i={FileText} />} /><span class="grow"><strong>{p.title}</strong><small>{p.space}</small></span>{p.fresh.state !== 'ok' && p.fresh.state !== 'none' && <span class={`due-dot ${p.fresh.state}`} />}</a>)}</div></section>}
       <section><h2>{t('Worked on')}</h2>{!data.pages.length && <p class="empty">{t('Nothing you can open yet.')}</p>}<div class="rows">{data.pages.map((p: any) => <a class="row" key={p.id} {...link(pagePath(p))}><Emoji icon={p.icon} fallback={<Icon i={FileText} />} /><span class="grow"><strong>{p.title}</strong><small>{p.space}</small></span><time>{ago(p.at)}</time></a>)}</div></section>
     </div>

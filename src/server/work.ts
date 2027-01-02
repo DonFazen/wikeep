@@ -1,4 +1,4 @@
-import { type Access, type Actor, Fail, type PageRow, type People, type User, log, notFound } from './core.ts';
+import { type Access, type Actor, Fail, type PageRow, type People, type User, dayIn, knownZone, log, notFound } from './core.ts';
 import { type Db, LIST } from './db.ts';
 import { type Pages, unindexed } from './pages.ts';
 import { tasksIn } from '../shared/text.ts';
@@ -6,18 +6,7 @@ import { tasksIn } from '../shared/text.ts';
 // What people have to do: tasks they were given on some page, and pages they were asked to read. And what the wiki could do better.
 
 const DAY = 86_400_000;
-const clocks = new Map<string, Intl.DateTimeFormat>();
-const clock = (zone: string) => {
-  let c = clocks.get(zone);
-  if (!c) clocks.set(zone, c = new Intl.DateTimeFormat('en', { timeZone: zone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }));
-  return c;
-};
-export const knownZone = (zone: unknown): zone is string => { try { return typeof zone === 'string' && !!clock(zone); } catch { return false; } };
-/** Which day it is in a time zone, like 2027-02-28. Someone without one gets the zone of the server. */
-export const dayIn = (zone: string, now = Date.now()) => {
-  const p = Object.fromEntries(clock(knownZone(zone) ? zone : '').formatToParts(now).map((x) => [x.type, x.value]));
-  return `${p['year']}-${p['month']}-${p['day']}`;
-};
+export { dayIn, knownZone };
 interface Who { all: boolean; people: string[]; groups: string[] }
 interface Ask { page_id: string; user_id: string | null; at: number; who: string; note: string }
 

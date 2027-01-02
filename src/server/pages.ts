@@ -1,5 +1,5 @@
 import { applyPatch, createTwoFilesPatch, parsePatch } from 'diff';
-import { type Access, type Actor, Fail, type PageRow, People, type User, goodText, log, notFound } from './core.ts';
+import { type Access, type Actor, Fail, type PageRow, People, type User, dayIn, goodText, knownZone, log, notFound } from './core.ts';
 import { type Db, LIST, marks, newId } from './db.ts';
 import { type Live, MAX_BODY, type SaveOptions } from './live.ts';
 import { Search } from './search.ts';
@@ -224,14 +224,20 @@ export class Pages {
   }
 
   /** What one person has been working on, limited to pages the reader may open. */
-  person(actor: Actor, userId: string) {
+  person(actor: Actor, userId: string, zone?: string, now = Date.now()) {
     const them = this.db.get<any>('SELECT id, name, color, role, created_at at FROM users WHERE id = ?', userId);
     if (!them || !this.maySee(actor, userId)) throw notFound('That person');
     const can = this.access.filter(actor.user);
     const mine = `FROM revisions r CROSS JOIN pages p ON p.id = r.page_id JOIN spaces s ON s.id = p.space_id WHERE r.user_id = ? AND r.saved_at > ? AND ${unindexed(can.sql)}`;
-    const since = Date.now() - 366 * 86_400_000;
+    const since = now - 366 * 86_400_000;
     const pages = this.db.all<any>(`SELECT p.id, p.title, p.icon, s.name space, max(r.saved_at) at ${mine} AND p.trashed_at IS NULL GROUP BY p.id ORDER BY at DESC LIMIT 20`, userId, since, ...can.args);
-    const days = this.db.all<any>(`SELECT r.saved_at / 86400000 day, count(*) c ${mine} GROUP BY day`, userId, since, ...can.args);
+    const inZone = zone && knownZone(zone) ? zone : this.db.get<{ zone: string }>('SELECT zone FROM users WHERE id = ?', actor.user.id)?.zone ?? '';
+    const counts = new Map<string, number>();
+    for (const r of this.db.all<{ saved_at: number }>(`SELECT r.saved_at ${mine} ORDER BY r.saved_at`, userId, since, ...can.args)) {
+      const d = dayIn(inZone, r.saved_at);
+      counts.set(d, (counts.get(d) ?? 0) + 1);
+    }
+    const days = [...counts].map(([day, c]) => ({ day, c }));
     return { ...them, pages, days, looksAfter: this.list(actor, 'p.trashed_at IS NULL AND p.owner_id = ?', [userId], 'p.title', 50) };
   }
   /** Guests only learn about people they share a space with. */
