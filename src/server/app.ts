@@ -1091,6 +1091,7 @@ export function createApp(db: Db, opts: Options) {
     access.page(c.actor, c.p[0]!, 2);
     return db.all<any>('SELECT s.id, s.subpages, s.password, s.expires_at expires, s.created_at at, u.name by FROM shares s LEFT JOIN users u ON u.id = s.created_by WHERE s.page_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?) ORDER BY s.created_at DESC', c.p[0]!, Date.now()).map((s) => ({ ...s, subpages: !!s.subpages, password: !!s.password, link: `${c.base}/s/${s.id}` }));
   });
+  const shareEnd = (at: unknown) => { const now = Date.now(); if (!(Number.isInteger(at) && Number(at) > now && Number(at) <= now + 3650 * DAY)) throw new Fail(400, 'Choose a day in the next ten years.'); return Number(at); };
   on('POST', '/api/pages/:id/shares', async (c) => {
     full(c.actor);
     if (!people.rules.publicLinks) throw new Fail(403, 'Public links are switched off for this wiki.');
@@ -1098,11 +1099,24 @@ export function createApp(db: Db, opts: Options) {
     const b = await json(c);
     const days = b.days ? Number(b.days) : null;
     if (days !== null && !(days > 0 && days <= 3650)) throw new Fail(400, 'Choose between 1 and 3650 days.');
+    const ends = b.ends != null ? shareEnd(b.ends) : days ? Date.now() + days * DAY : null;
     const password = b.password ? await hashPassword(goodText(b.password, 'Password', 200, 4)) : null;
     const id = secret().slice(0, 24);
-    db.run('INSERT INTO shares VALUES (?, ?, ?, ?, ?, ?, ?)', id, page.id, flag(b.subpages) ? 1 : 0, password, days ? Date.now() + days * DAY : null, c.actor.user.id, Date.now());
+    db.run('INSERT INTO shares VALUES (?, ?, ?, ?, ?, ?, ?)', id, page.id, flag(b.subpages) ? 1 : 0, password, ends, c.actor.user.id, Date.now());
     log(db, c.actor, 'share.created', pages.publicName(page), c.ip);
     return { link: `${outside(c)}/s/${id}` };
+  });
+  on('PATCH', '/api/shares/:id', async (c) => {
+    full(c.actor);
+    const ends = shareEnd((await json(c)).ends);
+    if (!people.rules.publicLinks) throw new Fail(403, 'Public links are switched off for this wiki.');
+    const s = db.get<any>('SELECT page_id, expires_at FROM shares WHERE id = ?', c.p[0]!);
+    if (!s) throw notFound('That link');
+    const page = access.page(c.actor, s.page_id, 2);
+    if (s.expires_at !== null && s.expires_at <= Date.now()) throw new Fail(409, 'This link has ended. Make a new one.');
+    db.run('UPDATE shares SET expires_at = ? WHERE id = ?', ends, c.p[0]!);
+    log(db, c.actor, 'share.changed', pages.publicName(page), c.ip);
+    return { ends };
   });
   on('DELETE', '/api/shares/:id', (c) => {
     full(c.actor);

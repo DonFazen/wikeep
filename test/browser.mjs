@@ -353,6 +353,14 @@ try {
     await outside.goto(shared);
     await outside.getByRole('heading', { name: 'Keeping pages true' }).waitFor();
     await shot(outside, 'public');
+    await olga.getByRole('button', { name: 'Change end' }).click();
+    const day = new Date(Date.now() + 9 * 86_400_000);
+    await olga.getByLabel('Last day').fill([day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, '0')).join('-'));
+    await shot(olga, 'share-end');
+    await olga.getByRole('button', { name: 'Save', exact: true }).click();
+    await olga.locator('.dialog .row', { hasText: /ends in (9|10) days/ }).waitFor();
+    await outside.reload();
+    await outside.getByRole('heading', { name: 'Keeping pages true' }).waitFor();
     await outside.goto(`${base}/`);
     await outside.getByRole('heading', { name: /Sign in to Northwind/ }).waitFor();
   });
