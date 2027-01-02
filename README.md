@@ -1,8 +1,36 @@
-<h1><img src="src/client/static/icon.svg" width="34" alt=""> Wikeep</h1>
+<div align="center">
 
+# Wikeep
+
+**A team wiki that runs as one small program.**
+
+Write together live, search in any language, and let AI suggest edits that you approve.
+
+[Get started](#install) · [Guide](docs/run.md) · [API](docs/api.md) · [Plugins](docs/plugins.md)
+
+</div>
+
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.de.md">Deutsch</a> |
+  <a href="README.es.md">Español</a> |
+  <a href="README.fr.md">Français</a> |
+  <a href="README.hi.md">हिन्दी</a> |
+  <a href="README.ja.md">日本語</a> |
+  <a href="README.pt.md">Português</a> |
+  <a href="README.zh.md">简体中文</a>
+</p>
+
+<div align="center">
+
+[![Tests](https://github.com/uniqueopensource/wikeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/uniqueopensource/wikeep/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@uniqueoss/wikeep?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/@uniqueoss/wikeep)
+[![PyPI version](https://img.shields.io/pypi/v/wikeep?logo=pypi&logoColor=white&label=PyPI&color=3775A9)](https://pypi.org/project/wikeep/)
 [![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/wikeep?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/wikeep)
+[![GitHub stars](https://img.shields.io/github/stars/uniqueopensource/wikeep?logo=github&label=stars&color=F5B301)](https://github.com/uniqueopensource/wikeep/stargazers)
+[![MIT license](https://img.shields.io/badge/license-MIT-2EA44F)](LICENSE)
 
-**A team wiki that runs as one small program.** Write together live, search in any language, and let AI suggest edits that you approve.
+</div>
 
 ```
 npx @uniqueoss/wikeep
@@ -11,6 +39,89 @@ npx @uniqueoss/wikeep
 That is the whole setup. There is no database to install, no search server and no cache. Everything lives in one folder you can copy.
 
 ![A page being edited by two people](docs/editing.png)
+
+<a name="install"></a>
+## Download & install
+
+- **Packages:** [npm](https://www.npmjs.com/package/@uniqueoss/wikeep) · [PyPI](https://pypi.org/project/wikeep/) · [Docker Hub](https://hub.docker.com/r/uniqueoss/wikeep) · [GitHub Container Registry](https://github.com/uniqueopensource/wikeep/pkgs/container/wikeep)
+- **All releases:** [GitHub Releases](https://github.com/uniqueopensource/wikeep/releases)
+
+### Try it without installing
+
+```sh
+npx @uniqueoss/wikeep            # npm
+pnpm dlx @uniqueoss/wikeep       # pnpm
+bun x @uniqueoss/wikeep          # Bun
+uvx wikeep                       # uv
+pipx run wikeep                  # pipx
+```
+
+### Keep it installed
+
+```sh
+npm install -g @uniqueoss/wikeep   # npm
+uv tool install wikeep             # uv
+pipx install wikeep                # pipx
+pip install wikeep                 # pip
+```
+
+### Nothing on the computer yet
+
+No Node.js and no Python needed. This uses [uv](https://docs.astral.sh/uv/), which brings everything along.
+
+macOS and Linux:
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Then, in a new terminal window:
+
+```sh
+uv tool install wikeep
+wikeep
+```
+
+### Docker
+
+```sh
+docker run -p 4600:4600 -v wikeep:/data uniqueoss/wikeep                       # Docker Hub
+docker run -p 4600:4600 -v wikeep:/data ghcr.io/uniqueopensource/wikeep        # GitHub
+```
+
+### Direct download
+
+- [`wikeep.tgz`](https://github.com/uniqueopensource/wikeep/releases/latest/download/wikeep.tgz) (latest version, for npm)
+- [Python package (`.whl`) and older versions](https://github.com/uniqueopensource/wikeep/releases)
+
+```sh
+npm install -g https://github.com/uniqueopensource/wikeep/releases/latest/download/wikeep.tgz
+```
+
+### From source
+
+```sh
+git clone https://github.com/uniqueopensource/wikeep
+cd wikeep
+npm ci
+npm run build
+node dist/start.cjs
+```
+
+### Update
+
+```sh
+npm install -g @uniqueoss/wikeep@latest
+uv tool upgrade wikeep
+pipx upgrade wikeep
+docker pull uniqueoss/wikeep
+```
 
 ## Why another wiki
 
@@ -77,13 +188,6 @@ wikeep --port 8080 --data ./wiki
 wikeep --wifi                   # private: people in the same Wi-Fi or office network
 wikeep --share                  # public: a link that works from anywhere, through Cloudflare
 wikeep --help
-```
-
-No Node.js on that computer? The Python package brings its own:
-
-```
-pip install wikeep
-wikeep
 ```
 
 The first start prints a link with a setup code, so only you can claim the wiki.
@@ -156,11 +260,11 @@ On a 2-core cloud machine with 20,000 pages of 300 words each:
 
 ## Good to know
 
-This is version 0.2. It has a thorough test suite that runs on Windows, macOS, Linux and in Docker, but it has not had years of use or an outside security review.
+This is version 0.4. It has a thorough test suite that runs on Windows, macOS, Linux and in Docker, but it has not had years of use or an outside security review.
 
 - It runs on one server. That suits a team, not a company of tens of thousands.
 - There is no SAML. Okta, Microsoft Entra, Google Workspace and Keycloak all offer OpenID Connect, which works.
-- The translations were made by a machine and have not been checked by native speakers yet. Fixes are very welcome: each language is one file in `src/client/words`.
+- The translations, of the app and of this page, were made by a machine and have not been checked by native speakers yet. Fixes are very welcome: each language is one file in `src/client/words`.
 - The email texts and the example pages are in English.
 
 ## Helping
