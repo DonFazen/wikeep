@@ -530,6 +530,31 @@ try {
     await reader.context().close();
     await send(`/pages/${root}`, undefined, 'DELETE');
   });
+  await step('leads to a heading with a link by its new address and by the old one', async () => {
+    const gap = 'A paragraph on the page.\n\n'.repeat(35);
+    const target = await make('Linked headings', `[Old way](#see-the-planhttpsxcomabc)\n\n${gap}## See [the plan](https://x.com/abc)\n\n${gap}> ### [[Linked headings|This page]] and $x$\n\n${gap}## The end`);
+    const reader = await olga.context().newPage();
+    await reader.emulateMedia({ reducedMotion: 'reduce' });
+    const inView = (id) => reader.waitForFunction((id) => {
+      const y = document.getElementById(id)?.getBoundingClientRect().top;
+      return y >= 0 && y < innerHeight;
+    }, id);
+    for (const hash of ['see-the-plan', 'see-the-planhttpsxcomabc']) {
+      await reader.goto('about:blank');
+      await reader.goto(`${base}/p/${target}#${hash}`);
+      await inView('s-see-the-plan');
+    }
+    await reader.goto('about:blank');
+    await reader.goto(`${base}/p/${target}`);
+    const outline = reader.getByRole('navigation', { name: 'On this page' });
+    await outline.waitFor();
+    assert.deepEqual(await outline.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href'))), ['#see-the-plan', '#this-page-and-x', '#the-end']);
+    await reader.getByRole('link', { name: 'Old way' }).click();
+    await inView('s-see-the-plan');
+    assert.equal(await reader.evaluate(() => document.activeElement.id), 's-see-the-plan');
+    await reader.close();
+    await send(`/pages/${target}`, undefined, 'DELETE');
+  });
   await step('ticks the visible checkbox after hidden task examples', async () => {
     const body = [
       '<!--', '- [ ] Hidden 2027-01-01', '-->', '',

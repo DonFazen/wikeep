@@ -156,3 +156,21 @@ export function uniqueHeadingId(text: string, used: Set<string>): string {
   used.add(id);
   return id;
 };
+
+type Part = { type: string; raw: string; text?: string; label?: string; tokens?: Part[] };
+/** The words a reader sees in a heading. Where a link leads and which file a picture shows are not among them. */
+const seen = (parts: Part[]): string => parts.map((p) =>
+  p.type === 'image' ? '' : p.type === 'wiki' ? p.label : p.type === 'codespan' ? p.text!.replace(/[<>]/g, '') : p.tokens ? seen(p.tokens) : p.raw).join('');
+
+/**
+ * The address of every heading on a page, in order. Until version 0.4 the address also held where a link in the heading leads.
+ * That one is `was`. It keeps working, so no other heading may take it.
+ */
+export function headingIds(headings: { text: string; tokens: Part[] }[]): { id: string; was?: string }[] {
+  const used = new Set<string>();
+  const before = headings.map((h) => uniqueHeadingId(h.text, used));
+  return headings.map((h, i) => {
+    const words = seen(h.tokens), was = before[i]!;
+    return headingId(words) === headingId(h.text) ? { id: was } : { id: uniqueHeadingId(words, used), was };
+  });
+}
