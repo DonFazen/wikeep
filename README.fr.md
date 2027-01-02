@@ -32,6 +32,12 @@
 
 </div>
 
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/wikeep
+```
+
 **Windows (PowerShell)**
 
 ```powershell

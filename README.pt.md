@@ -32,6 +32,12 @@ Escrevam juntos ao vivo, pesquisem em qualquer idioma e deixem a IA sugerir edi√
 
 </div>
 
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/wikeep
+```
+
 **Windows (PowerShell)**
 
 ```powershell

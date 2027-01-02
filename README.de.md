@@ -32,6 +32,12 @@ Gemeinsam live schreiben, in jeder Sprache suchen und die KI Änderungen vorschl
 
 </div>
 
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/wikeep
+```
+
 **Windows (PowerShell)**
 
 ```powershell

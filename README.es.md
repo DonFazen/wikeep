@@ -32,6 +32,12 @@ Escribid juntos en vivo, buscad en cualquier idioma y dejad que la IA sugiera ca
 
 </div>
 
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/wikeep
+```
+
 **Windows (PowerShell)**
 
 ```powershell

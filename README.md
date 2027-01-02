@@ -32,6 +32,12 @@ Write together live, search in any language, and let AI suggest edits that you a
 
 </div>
 
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/wikeep
+```
+
 **Windows (PowerShell)**
 
 ```powershell
