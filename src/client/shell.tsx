@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Bell, BookOpen, ChartNoAxesColumn, ChevronRight, FileText, FolderInput, HeartPulse, House, LayoutTemplate, ListTodo, LogOut, Lock, Ellipsis, Plus, Network, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type Node, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Node, type Person, type Space, KEY, ago, api, attempt, count, go, keep, language, loadMe, loadTree, pagePath, set, signOut, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { LockMark } from './limits.tsx';
 import { Avatar, Check, Choice, Dialog, Emoji, Field, Form, Icon, IconButton, Mark, Menu, close, confirmThen, editable, open, px } from './ui.tsx';
 
@@ -307,15 +307,26 @@ const SAY: Record<string, (who: string) => string> = {
   mention: (w) => t('{0} mentioned you', w), reply: (w) => t('{0} replied to you', w), comment: (w) => t('{0} commented', w), suggestion: (w) => t('{0} suggested an edit', w), changed: (w) => t('{0} changed a page you follow', w), due: () => t('Time to check this page is still correct'),
   task: (w) => t('{0} gave you a task', w), taskdue: () => t('A task for you is due'), read: (w) => t('{0} asks you to read this', w),
 };
+type Notice = { id: number; kind: string; at: number; page: string; title: string; read: boolean; who: Person | null };
 export function Notices() {
   const unread = use((s) => s.me!.unread);
-  const { data, error } = useLoad(() => api<any[]>('/notices'), [unread]);
-  useEffect(() => { if (data?.some((n) => !n.read)) { const wait = setTimeout(() => void api('/notices/read', { method: 'POST' }).then(loadMe), 1500); return () => clearTimeout(wait); } return undefined; }, [data]);
+  const version = use((s) => s.version.notices ?? 0);
+  const { data, error, reload } = useLoad(() => api<Notice[]>('/notices'), [version, unread]);
+  const mark = (n?: Notice) => attempt(async () => {
+    if (n) await api(`/notices/${n.id}`, { method: 'PATCH', body: { read: !n.read } });
+    else await api('/notices/read', { method: 'POST' });
+    reload();
+    await loadMe();
+  });
   return (
     <div class="sheet"><h1>{t('Notices')}</h1>
       {error && <p class="error">{error.message}</p>}
+      {unread > 0 && <p><button type="button" class="plain" onClick={() => void mark()}>{t('Mark all as read')}</button></p>}
       {data?.length === 0 && <p class="empty">{t('Nothing yet. You will see it here when someone mentions you, replies to you, or a page you look after needs a check.')}</p>}
-      <div class="rows">{data?.map((n) => <a class={`row ${n.read ? '' : 'unread'}`} key={n.id} {...link(pagePath({ id: n.page, title: n.title }))}>{n.who ? <Avatar who={n.who} size={30} /> : <Icon i={HeartPulse} size={24} />}<span class="grow"><strong>{(SAY[n.kind] ?? (() => n.kind))(n.who?.name ?? t('Someone'))}</strong><small>{n.title}</small></span><time>{ago(n.at)}</time></a>)}</div>
+      <div class="rows">{data?.map((n) => <div class={`row ${n.read ? '' : 'unread'}`} key={n.id}>
+        <a class="notice-link grow" {...link(pagePath({ id: n.page, title: n.title }))}>{n.who ? <Avatar who={n.who} size={30} /> : <Icon i={HeartPulse} size={24} />}<span id={`notice-${n.id}`} class="grow"><strong>{(SAY[n.kind] ?? (() => n.kind))(n.who?.name ?? t('Someone'))}</strong><small>{n.title}</small></span><time>{ago(n.at)}</time></a>
+        <button type="button" class="plain" aria-describedby={`notice-${n.id}`} onClick={() => void mark(n)}>{n.read ? t('Mark as unread') : t('Mark as read')}</button>
+      </div>)}</div>
     </div>
   );
 }

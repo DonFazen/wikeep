@@ -244,7 +244,7 @@ export function listen() {
     else if (e.type === 'presence') bump(`presence:${e.page}`);
     else if (e.type === 'comments') { bump(`comments:${e.page}`); bump(`page:${e.page}`); }
     else if (e.type === 'suggestions') follow('home');
-    else if (e.type === 'spaces' || e.type === 'notices') void loadMe();
+    else if (e.type === 'spaces' || e.type === 'notices') { bump('notices'); void loadMe(); }
   };
 }
 

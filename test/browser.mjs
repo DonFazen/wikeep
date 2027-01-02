@@ -147,6 +147,64 @@ try {
     await mia.getByRole('heading', { name: /Everything Northwind/ }).waitFor();
     await shot(mia, 'home');
   });
+  await step('keeps notices until chosen or their page is opened', async () => {
+    const phone = await person({ viewport: { width: 360, height: 640 }, storageState: await mia.context().storageState(), hasTouch: true, isMobile: true });
+    const api = `${base}/api`;
+    const created = [];
+    try {
+      const { spaces } = await (await olga.request.get(`${api}/me`)).json();
+      for (const title of ['First inbox page', 'Second inbox page']) {
+        const r = await olga.request.post(`${api}/pages`, { data: { space: spaces[0].id, title } });
+        const { id } = await r.json();
+        created.push(id);
+        assert.ok((await olga.request.post(`${api}/pages/${id}/comments`, { data: { body: 'Hello @Mia Tanaka' } })).ok());
+      }
+      await mia.goto(`${base}/notices`);
+      await phone.goto(`${base}/notices`);
+      const badge = mia.locator('.side a[href="/notices"] .badge');
+      const row = (p, title) => p.locator('.rows .row').filter({ hasText: title });
+      const first = row(mia, 'First inbox page');
+      const second = row(phone, 'Second inbox page');
+      await first.waitFor();
+      await phone.getByRole('heading', { name: 'Notices', exact: true }).waitFor();
+      await mia.waitForTimeout(1800); // Looking at the list used to clear the whole inbox after 1.5 s.
+      assert.equal(await badge.textContent({ timeout: 3000 }), '2');
+      const link = first.getByRole('link');
+      await link.focus();
+      await mia.keyboard.press('Tab');
+      const mark = first.getByRole('button', { name: 'Mark as read' });
+      assert.ok(await mark.evaluate((e) => e === document.activeElement));
+      await mia.keyboard.press('Space');
+      await first.getByRole('button', { name: 'Mark as unread' }).waitFor();
+      await wait(async () => await badge.textContent() === '1', 'one unread');
+      await row(phone, 'First inbox page').getByRole('button', { name: 'Mark as unread' }).tap();
+      await mark.waitFor();
+      await phone.reload();
+      await second.getByRole('button', { name: 'Mark as read' }).waitFor();
+      assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await second.getByRole('link').tap();
+      await phone.getByRole('heading', { name: 'Second inbox page', exact: true }).waitFor();
+      await row(mia, 'Second inbox page').getByRole('button', { name: 'Mark as unread' }).waitFor();
+      await mark.waitFor(); // Reading the second page did not clear the first notice.
+      await wait(async () => await badge.textContent() === '1', 'opened page updates the other tab');
+      // A live refresh in the still-open page must respect a deliberate mark from the other tab.
+      await row(mia, 'Second inbox page').getByRole('button', { name: 'Mark as unread' }).click();
+      await wait(async () => await badge.textContent() === '2', 'unread while page is still open');
+      const pageId = new URL(phone.url()).pathname.split('/')[2];
+      const refresh = phone.waitForResponse((r) => r.url() === `${api}/pages/${pageId}` && r.request().method() === 'GET');
+      assert.ok((await olga.request.patch(`${api}/pages/${pageId}`, { data: { icon: '📄' } })).ok());
+      await refresh;
+      assert.equal((await (await phone.request.get(`${api}/me`)).json()).unread, 2);
+      await mia.getByRole('button', { name: 'Mark all as read' }).click();
+      await badge.waitFor({ state: 'detached' });
+    } finally {
+      await phone.context().close();
+      for (const id of created) {
+        await olga.request.delete(`${api}/pages/${id}`);
+        await olga.request.delete(`${api}/pages/${id}/forever`);
+      }
+    }
+  });
   await step('lets two people write on one page and see each other', async () => {
     await olga.goto(`${base}${url}?edit`);
     await mia.goto(`${base}${url}?edit`);

@@ -2,7 +2,7 @@ import { diffLines, diffWordsWithSpace } from 'diff';
 import { Bell, BellOff, Bold, Check as Tick, ClipboardCheck, Code, Copy as CopyIcon, Ellipsis, FileText, FolderInput, History, Italic, LayoutTemplate, Link2, Lock, Menu as MenuIcon, MessageSquare, MessageSquarePlus, Paperclip, Pencil, Plus, Presentation, Printer, Share2, Smile, Sparkles, Star, Strikethrough, Trash2, X } from 'lucide';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EditorView } from '@codemirror/view';
-import { type Page, type Person, actions, ago, api, attempt, bump, count, day, drafts, exact, go, language, loadTree, pagePath, set, size, stampDay, state, t, toast, tx, use, useLoad } from './lib.ts';
+import { type Page, type Person, actions, ago, api, attempt, bump, count, day, drafts, exact, go, language, loadMe, loadTree, pagePath, set, size, stampDay, state, t, toast, tx, use, useLoad } from './lib.ts';
 import { closedLabel, openLimits } from './limits.tsx';
 import { PrintDialog } from './tools.tsx';
 import { AskBanner, askToRead, suggestEdit } from './work.tsx';
@@ -77,6 +77,13 @@ function Loaded({ page }: { page: Page }) {
   const presence = use((s) => s.version[`presence:${page.id}`] ?? 0);
   const [here, setHere] = useState<Person[]>(page.editing);
   useEffect(() => { if (presence) void api<Page>(`/pages/${page.id}`).then((p) => setHere(p.editing), () => {}); }, [presence]);
+  // Only opening the page counts: a refresh for presence or edits must not undo a later “mark as unread”.
+  useEffect(() => {
+    if (!page.trashedAt) void attempt(async () => {
+      const { changed } = await api<{ changed: boolean }>(`/pages/${page.id}/notices/read`, { method: 'POST' });
+      if (changed) await loadMe();
+    });
+  }, [page.id]);
   useEffect(() => setHere(page.editing), [page]);
   useEffect(() => { document.title = `${page.title} · ${state.me?.team ?? 'Wikeep'}`; }, [page.title]);
   useEffect(() => { if (location.hash && !editing) setTimeout(() => jump(location.hash.slice(1)), 150); }, []);
